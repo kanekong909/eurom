@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "./supabase";
 import { Pencil, Trash2 } from "lucide-react";
+import { Premio, ImportesPremios, CATEGORIAS_PRIMITIVA } from "./Premios";
+import Modal from "./Modal";
+import AnalisisPrimitiva from "./AnalisisPrimitiva";
+import SelectorSorteo from "./SelectorSorteo";
 
 /* =========================================
    FUNCIONES AUXILIARES
@@ -63,23 +67,21 @@ function calcularAciertos(combinacion, sorteo) {
     combinacion.reintegro !== undefined &&
     Number(combinacion.reintegro) === Number(sorteo.reintegro);
 
-  let categoria = "Sin premio";
+  const premios = [];
 
-  if (acertados.length === 6 && tieneReintegro) {
-    categoria = "Especial: 6 + reintegro";
-  } else if (acertados.length === 6) {
-    categoria = "6 aciertos";
-  } else if (acertados.length === 5 && tieneComplementario) {
-    categoria = "5 + complementario";
+  if (acertados.length === 6) {
+    premios.push(tieneReintegro ? "Categoría especial" : "1ª categoría");
   } else if (acertados.length === 5) {
-    categoria = "5 aciertos";
+    premios.push(tieneComplementario ? "2ª categoría" : "3ª categoría");
   } else if (acertados.length === 4) {
-    categoria = "4 aciertos";
+    premios.push("4ª categoría");
   } else if (acertados.length === 3) {
-    categoria = "3 aciertos";
-  } else if (tieneReintegro) {
-    categoria = "Reintegro";
+    premios.push("5ª categoría");
   }
+
+  if (tieneReintegro && acertados.length !== 6) premios.push("Reintegro");
+
+  const categoria = premios.join(" + ") || "Sin premio";
 
   return {
     acertados,
@@ -215,6 +217,8 @@ function Primitiva({ onBack }) {
   const [cicloCombinaciones, setCicloCombinaciones] = useState([]);
   const [cargandoCiclo, setCargandoCiclo] = useState(false);
   const [procesandoCiclo, setProcesandoCiclo] = useState(false);
+
+  const [modal, setModal] = useState("");
 
   /* =========================================
      CARGA INICIAL
@@ -519,7 +523,7 @@ function Primitiva({ onBack }) {
       if (error) throw error;
 
       setEliminarCombinacion(null);
-      await cargarCombinaciones();
+      await Promise.all([cargarCombinaciones(), cargarCiclo()]);
       setMensaje("Combinación eliminada correctamente.");
     } catch (err) {
       setError(err.message || "No se pudo eliminar la combinación.");
@@ -545,7 +549,7 @@ function Primitiva({ onBack }) {
       setEliminarTodasAbierto(false);
       setEditando(null);
 
-      await cargarCombinaciones();
+      await Promise.all([cargarCombinaciones(), cargarCiclo()]);
       setMensaje("Se eliminaron todas las combinaciones y sus ciclos.");
     } catch (err) {
       setError(err.message || "No se pudieron eliminar las combinaciones.");
@@ -743,12 +747,23 @@ function Primitiva({ onBack }) {
     return <main className="loading">No se pudo cargar el usuario.</main>;
   }
 
+  if (modal === "analisis") {
+    return (
+      <AnalisisPrimitiva
+        sorteos={sorteos}
+        combinaciones={combinaciones}
+        onBack={() => setModal("")}
+        onGuardado={cargarCombinaciones}
+      />
+    );
+  }
+
   /* =========================================
      INTERFAZ
   ========================================= */
 
   return (
-    <main className="dashboard">
+    <main className="dashboard primitiva">
       {(error || mensaje) && (
         <div
           className="toast"
@@ -781,6 +796,22 @@ function Primitiva({ onBack }) {
           ← Volver a EuroMillones
         </button>
       </header>
+
+      <div className="combination-actions">
+        <button type="button" onClick={() => setModal("sorteo")}>
+          + Resultado oficial
+        </button>
+        <button type="button" onClick={() => setModal("combinacion")}>
+          + Combinación
+        </button>
+        <button
+          type="button"
+          className="secondary-button"
+          onClick={() => setModal("analisis")}
+        >
+          📊 Análisis
+        </button>
+      </div>
 
       <section className="stats">
         <article className="stat-card">
@@ -928,56 +959,6 @@ function Primitiva({ onBack }) {
         )}
       </section>
 
-      {/* REGISTRAR COMBINACIÓN */}
-      <section className="panel">
-        <h2>Registrar combinación</h2>
-
-        <form className="combination-form" onSubmit={guardarCombinacion}>
-          <SelectorPrimitiva
-            titulo="Selecciona 6 números"
-            seleccionados={numeros}
-            onChange={setNumeros}
-          />
-
-          <div className="combination-form__field">
-            <label>Reintegro (opcional)</label>
-            <select
-              value={reintegro}
-              onChange={(e) => setReintegro(e.target.value)}
-            >
-              <option value="">Sin seleccionar</option>
-              {Array.from({ length: 10 }, (_, i) => (
-                <option key={i} value={i}>
-                  {i}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="combination-form__field">
-            <label>Categoría</label>
-            <select
-              value={categoria}
-              onChange={(e) => setCategoria(e.target.value)}
-            >
-              <option value="mixta">Mixta</option>
-              <option value="frecuencia">Frecuencia</option>
-              <option value="atrasados">Números atrasados</option>
-              <option value="parejas">Parejas y tríos</option>
-              <option value="equilibrada">Equilibrada</option>
-            </select>
-          </div>
-
-          <button
-            style={{ marginTop: "1rem" }}
-            type="submit"
-            disabled={guardando}
-          >
-            {guardando ? "Guardando..." : "Guardar combinación"}
-          </button>
-        </form>
-      </section>
-
       {/* MIS COMBINACIONES */}
       <section className="panel">
         <div className="section-heading">
@@ -1112,91 +1093,7 @@ function Primitiva({ onBack }) {
           <span>{sorteos.length} sorteos registrados</span>
         </div>
 
-        <div className="results-form-container">
-          <h3>
-            {sorteoEditando
-              ? "Editar resultado oficial"
-              : "Registrar resultado oficial"}
-          </h3>
-
-          <form onSubmit={guardarSorteo} className="results-form">
-            <div className="results-form__field">
-              <label>Fecha del sorteo</label>
-              <input
-                type="date"
-                value={fechaSorteo}
-                onChange={(e) => setFechaSorteo(e.target.value)}
-                required
-              />
-            </div>
-
-            <SelectorPrimitiva
-              titulo="Selecciona los 6 números ganadores"
-              seleccionados={numerosGanadores}
-              onChange={setNumerosGanadores}
-            />
-
-            <div className="results-form__field">
-              <label>Número complementario</label>
-              <select
-                value={complementario}
-                onChange={(e) => setComplementario(e.target.value)}
-                required
-              >
-                <option value="">Seleccionar</option>
-                {Array.from({ length: 49 }, (_, i) => i + 1)
-                  .filter((n) => !numerosGanadores.includes(n))
-                  .map((n) => (
-                    <option key={n} value={n}>
-                      {n}
-                    </option>
-                  ))}
-              </select>
-            </div>
-
-            <div className="results-form__field">
-              <label>Reintegro oficial</label>
-              <select
-                value={reintegroSorteo}
-                onChange={(e) => setReintegroSorteo(e.target.value)}
-                required
-              >
-                <option value="">Seleccionar</option>
-                {Array.from({ length: 10 }, (_, i) => (
-                  <option key={i} value={i}>
-                    {i}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="results-form__actions">
-              <button
-                style={{ marginTop: "1rem" }}
-                type="submit"
-                disabled={guardandoSorteo}
-              >
-                {guardandoSorteo
-                  ? "Guardando..."
-                  : sorteoEditando
-                    ? "Actualizar sorteo"
-                    : "Guardar resultado"}
-              </button>
-
-              <button
-                style={{ marginTop: "1rem" }}
-                type="button"
-                className="secondary-button"
-                onClick={limpiarFormularioSorteo}
-              >
-                Cancelar / Limpiar
-              </button>
-            </div>
-          </form>
-        </div>
-
         {/* HISTORIAL */}
-
         <div className="draw-history">
           <h3>Historial de sorteos</h3>
 
@@ -1204,18 +1101,11 @@ function Primitiva({ onBack }) {
             <p className="empty">Todavía no has registrado resultados.</p>
           ) : (
             <>
-              <label>Selecciona un sorteo para comparar</label>
-
-              <select
-                value={sorteoSeleccionado}
-                onChange={(e) => setSorteoSeleccionado(e.target.value)}
-              >
-                {sorteos.map((sorteo) => (
-                  <option key={sorteo.id} value={sorteo.id}>
-                    {formatearFecha(sorteo.fecha_sorteo)}
-                  </option>
-                ))}
-              </select>
+              <SelectorSorteo
+                sorteos={sorteos}
+                seleccionado={sorteoSeleccionado}
+                onChange={setSorteoSeleccionado}
+              />
 
               {sorteoActual && (
                 <>
@@ -1261,6 +1151,14 @@ function Primitiva({ onBack }) {
                       </button>
                     </div>
                   </div>
+
+                  <ImportesPremios
+                    key={sorteoActual.id}
+                    tabla="primitiva_sorteos"
+                    sorteo={sorteoActual}
+                    categorias={CATEGORIAS_PRIMITIVA}
+                    onGuardado={cargarSorteos}
+                  />
 
                   <h3 className="comparison-title">
                     Comparación de combinaciones
@@ -1317,6 +1215,15 @@ function Primitiva({ onBack }) {
 
                           <div className="comparison-bottom">
                             <strong>{item.aciertos.categoria}</strong>
+                            <Premio
+                              tabla="primitiva_sorteos"
+                              sorteo={sorteoActual}
+                              claves={
+                                item.aciertos.categoria === "Sin premio"
+                                  ? []
+                                  : item.aciertos.categoria.split(" + ")
+                              }
+                            />
                           </div>
                         </article>
                       ))}
@@ -1481,6 +1388,137 @@ function Primitiva({ onBack }) {
           </section>
         </div>
       )}
+
+      <Modal
+        titulo="Registrar combinación"
+        abierto={modal === "combinacion"}
+        onCerrar={() => setModal("")}
+      >
+        <form className="combination-form" onSubmit={guardarCombinacion}>
+          <SelectorPrimitiva
+            titulo="Selecciona 6 números"
+            seleccionados={numeros}
+            onChange={setNumeros}
+          />
+
+          <div className="combination-form__field">
+            <label>Reintegro (opcional)</label>
+            <select
+              value={reintegro}
+              onChange={(e) => setReintegro(e.target.value)}
+            >
+              <option value="">Sin seleccionar</option>
+              {Array.from({ length: 10 }, (_, i) => (
+                <option key={i} value={i}>
+                  {i}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="combination-form__field">
+            <label>Categoría</label>
+            <select
+              value={categoria}
+              onChange={(e) => setCategoria(e.target.value)}
+            >
+              <option value="mixta">Mixta</option>
+              <option value="frecuencia">Frecuencia</option>
+              <option value="atrasados">Números atrasados</option>
+              <option value="parejas">Parejas y tríos</option>
+              <option value="equilibrada">Equilibrada</option>
+            </select>
+          </div>
+
+          <button
+            type="submit"
+            disabled={guardando}
+            style={{ marginTop: "1rem" }}
+          >
+            {guardando ? "Guardando..." : "Guardar combinación"}
+          </button>
+        </form>
+      </Modal>
+
+      <Modal
+        titulo={
+          sorteoEditando ? "Editar resultado oficial" : "Resultado oficial"
+        }
+        abierto={modal === "sorteo" || Boolean(sorteoEditando)}
+        onCerrar={() => {
+          setModal("");
+          limpiarFormularioSorteo();
+        }}
+      >
+        <form onSubmit={guardarSorteo} className="results-form">
+          <div className="results-form__field">
+            <label>Fecha del sorteo</label>
+            <input
+              type="date"
+              value={fechaSorteo}
+              onChange={(e) => setFechaSorteo(e.target.value)}
+              required
+            />
+          </div>
+
+          <SelectorPrimitiva
+            titulo="Selecciona los 6 números ganadores"
+            seleccionados={numerosGanadores}
+            onChange={setNumerosGanadores}
+          />
+
+          <div className="results-form__field">
+            <label>Número complementario</label>
+            <select
+              value={complementario}
+              onChange={(e) => setComplementario(e.target.value)}
+              required
+            >
+              <option value="">Seleccionar</option>
+              {Array.from({ length: 49 }, (_, i) => i + 1)
+                .filter((n) => !numerosGanadores.includes(n))
+                .map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+            </select>
+          </div>
+
+          <div className="results-form__field">
+            <label>Reintegro oficial</label>
+            <select
+              value={reintegroSorteo}
+              onChange={(e) => setReintegroSorteo(e.target.value)}
+              required
+            >
+              <option value="">Seleccionar</option>
+              {Array.from({ length: 10 }, (_, i) => (
+                <option key={i} value={i}>
+                  {i}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="results-form__actions">
+            <button type="submit" disabled={guardandoSorteo}>
+              {guardandoSorteo
+                ? "Guardando..."
+                : sorteoEditando
+                  ? "Actualizar sorteo"
+                  : "Guardar resultado"}
+            </button>
+            <button
+              type="button"
+              className="secondary-button"
+              onClick={limpiarFormularioSorteo}
+            >
+              Cancelar / Limpiar
+            </button>
+          </div>
+        </form>
+      </Modal>
     </main>
   );
 }

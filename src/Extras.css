@@ -1,0 +1,125 @@
+.extras-menu {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: .8rem .8rem 0;
+}
+
+.extras-menu nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4rem;
+}
+
+.extras-menu nav button {
+    flex: 1 1 auto;
+    min-height: 38px;
+    padding: .4rem .6rem;
+    font-size: .9rem;
+    background: #ffffff14;
+    color: var(--texto);
+}
+
+.extras-menu nav button[aria-current="page"] {
+    background: var(--oro);
+    color: #221600;
+}
+
+textarea {
+    width: 100%;
+    margin-bottom: .6rem;
+    padding: .7rem;
+    font: inherit;
+    background: #0a153d;
+    color: var(--texto);
+    border: 1px solid var(--borde);
+    border-radius: 12px;
+}
+
+.extras-lista p {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: .6rem;
+}
+
+/* Pantallas más cortas: las listas largas tienen su propio desplazamiento */
+.combinations,
+.comparison-list,
+.ranking-list,
+.cycle-list,
+.extras-lista {
+    max-height: 60vh;
+    overflow-y: auto;
+}
+
+.extras-menu details {
+    margin-top: .9rem;
+    padding: .7rem 1rem;
+    background: #0a153d99;
+    border: 1px solid var(--borde);
+    border-radius: 12px;
+}
+
+.extras-menu summary {
+    cursor: pointer;
+    font-weight: 700;
+}
+
+.extras-menu details p {
+    margin: .6rem 0 0;
+}
+
+.extras-aviso {
+    margin-top: .8rem;
+    padding-top: .8rem;
+    border-top: 1px solid var(--borde);
+}
+
+.extras-aviso small {
+    display: block;
+}
+
+.extras-aviso .ball {
+    width: 2.2rem;
+}
+
+/* El recuadro late dos veces para llamar la atención */
+.extras-menu details:not([open]) {
+    animation: latido 1.2s ease 2;
+}
+
+/* Los avisos entran uno detrás de otro */
+.extras-menu details[open] .extras-aviso {
+    animation: subir .45s var(--rebote) both;
+}
+
+.extras-aviso:nth-of-type(2) {
+    animation-delay: .12s !important;
+}
+
+.extras-aviso:nth-of-type(3) {
+    animation-delay: .24s !important;
+}
+
+.extras-aviso:nth-of-type(n + 4) {
+    animation-delay: .36s !important;
+}
+
+/* Las bolas acertadas dan un salto */
+.extras-menu details[open] .hit-ball {
+    animation: pop .6s var(--rebote) .5s;
+}
+
+@keyframes latido {
+    50% {
+        border-color: var(--oro);
+        box-shadow: 0 0 18px #ffc83d80;
+    }
+}
+
+@keyframes subir {
+    from {
+        opacity: 0;
+        transform: translateY(16px);
+    }
+}

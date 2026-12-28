@@ -1,0 +1,65 @@
+.selector-sorteo {
+    display: grid;
+    gap: .7rem;
+    max-width: 520px;
+    margin: .5rem auto 0;
+}
+
+.selector-sorteo__barra {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    text-align: center;
+}
+
+.selector-sorteo__barra strong::first-letter {
+    text-transform: uppercase;
+}
+
+.selector-sorteo__barra strong {
+    display: block;
+    flex: 1;
+    font-size: 1.1rem;
+}
+
+.selector-sorteo__barra button {
+    min-width: 44px;
+    font-size: 1.4rem;
+}
+
+.selector-sorteo__filtros {
+    display: grid;
+    grid-template-columns: 1fr 2fr;
+    gap: .5rem;
+}
+
+.selector-sorteo__filtros select {
+    text-transform: capitalize;
+}
+
+.selector-sorteo__dias {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+    gap: .4rem;
+}
+
+.selector-sorteo__dias button {
+    display: grid;
+    justify-items: center;
+    padding: .4rem 0;
+    background: #ffffff12;
+    color: var(--texto);
+    font-size: 1.15rem;
+}
+
+.selector-sorteo__dias small {
+    color: inherit;
+    font-size: .7rem;
+    font-weight: 500;
+}
+
+.selector-sorteo__dias button[aria-pressed="true"] {
+    background: var(--oro);
+    color: #221600;
+}

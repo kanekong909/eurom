@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase } from "./supabase";
 import "./App.css";
 import { Pencil, Trash2 } from "lucide-react";
+import Primitiva from "./Primitiva";
+import AnalisisEuroMillones from "./AnalisisEuroMillones";
 
 /* =========================================
    FUNCIONES AUXILIARES
@@ -57,6 +59,59 @@ function calcularAciertos(combinacion, sorteo) {
     totalEstrellas: estrellas.length,
     total: numeros.length + estrellas.length,
   };
+}
+
+function calcularRankingHistorico(combinaciones, sorteos) {
+  if (!Array.isArray(combinaciones) || !Array.isArray(sorteos)) {
+    return [];
+  }
+
+  return combinaciones
+    .map((combinacion) => {
+      let totalNumeros = 0;
+      let totalEstrellas = 0;
+      let mejorResultado = 0;
+      let sorteosAnalizados = 0;
+
+      sorteos.forEach((sorteo) => {
+        const numeros = normalizarLista(combinacion.numeros);
+        const estrellas = normalizarLista(combinacion.estrellas);
+
+        const ganadores = normalizarLista(sorteo.numeros_ganadores);
+        const estrellasGanadoras = normalizarLista(sorteo.estrellas_ganadoras);
+
+        const aciertosNumeros = numeros.filter((n) =>
+          ganadores.includes(n),
+        ).length;
+
+        const aciertosEstrellas = estrellas.filter((e) =>
+          estrellasGanadoras.includes(e),
+        ).length;
+
+        totalNumeros += aciertosNumeros;
+        totalEstrellas += aciertosEstrellas;
+
+        mejorResultado = Math.max(
+          mejorResultado,
+          aciertosNumeros + aciertosEstrellas,
+        );
+
+        sorteosAnalizados++;
+      });
+
+      return {
+        ...combinacion,
+        totalNumeros,
+        totalEstrellas,
+        totalAciertos: totalNumeros + totalEstrellas,
+        mejorResultado,
+        sorteosAnalizados,
+      };
+    })
+    .sort(
+      (a, b) =>
+        b.totalNumeros - a.totalNumeros || b.totalEstrellas - a.totalEstrellas,
+    );
 }
 
 const COMBINACIONES_INICIALES = [
@@ -164,6 +219,8 @@ function App() {
   const [recuperacion, setRecuperacion] = useState(false);
   const [nuevaPassword, setNuevaPassword] = useState("");
 
+  const [apartado, setApartado] = useState("euromillones");
+
   const [error, setError] = useState("");
   const [mensaje, setMensaje] = useState("");
 
@@ -198,6 +255,11 @@ function App() {
   const [eliminandoSorteo, setEliminandoSorteo] = useState(false);
   const [modalEliminarSorteoAbierto, setModalEliminarSorteoAbierto] =
     useState(false);
+
+  const rankingHistorico = useMemo(
+    () => calcularRankingHistorico(combinaciones, sorteos),
+    [combinaciones, sorteos],
+  );
 
   // Los avisos se muestran arriba, sin obligar a desplazarse por la página.
   useEffect(() => {
@@ -869,6 +931,15 @@ function App() {
     );
   }
 
+    if (apartado === "analisis") {
+    return (
+      <AnalisisEuroMillones
+        sorteos={sorteos}
+        onBack={() => setApartado("euromillones")}
+      />
+    );
+  }
+
   /* DATOS DERIVADOS */
 
   const siguienteCombinacion = elementosCiclo.find(
@@ -930,9 +1001,28 @@ function App() {
           <h1>🎱 EuroMillones</h1>
           <p>Control de combinaciones</p>
         </div>
-        <button className="logout" onClick={cerrarSesion}>
-          Cerrar sesión
-        </button>
+
+        <div className="topbar-actions">
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => setApartado("primitiva")}
+          >
+            🍀 La Primitiva
+          </button>
+
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => setApartado("analisis")}
+          >
+            📊 Análisis estadístico
+          </button>
+
+          <button className="logout" onClick={cerrarSesion}>
+            Cerrar sesión
+          </button>
+        </div>
       </header>
 
       <section className="stats">
@@ -941,7 +1031,7 @@ function App() {
           <strong className="stat-value">{combinaciones.length}</strong>
         </article>
         <article className="stat-card">
-          <span >Jugadas del ciclo actual</span>
+          <span>Jugadas del ciclo actual</span>
           <strong className="stat-value">{jugadasRealizadas}</strong>
         </article>
       </section>
@@ -1278,7 +1368,11 @@ function App() {
             </select>
           </div>
 
-          <button type="submit" disabled={guardandoCombinacion} style={{ marginTop: "1rem" }}>
+          <button
+            type="submit"
+            disabled={guardandoCombinacion}
+            style={{ marginTop: "1rem" }}
+          >
             {guardandoCombinacion ? "Guardando..." : "Guardar combinación"}
           </button>
         </form>
@@ -1419,7 +1513,7 @@ function App() {
                         className="danger-button"
                         onClick={() => setCombinacionEliminar(item)}
                       >
-                         <Trash2 size={18} aria-hidden="true" /> Eliminar
+                        <Trash2 size={18} aria-hidden="true" /> Eliminar
                       </button>
                     </div>
                   </>
@@ -1429,6 +1523,46 @@ function App() {
           </div>
         )}
       </section>
+
+      {/* <section className="ranking-section">
+        <h2>Ranking histórico</h2>
+
+        <p>
+          Rendimiento acumulado de tus combinaciones en todos los sorteos
+          registrados.
+        </p>
+
+        {rankingHistorico.length === 0 ? (
+          <p>No hay combinaciones registradas.</p>
+        ) : (
+          <div className="ranking-list">
+            {rankingHistorico.map((item, index) => (
+              <div className="ranking-card" key={item.id}>
+                <div className="ranking-position">#{index + 1}</div>
+
+                <div className="ranking-info">
+                  <strong>{item.numeros.join(" - ")}</strong>
+
+                  <span>Estrellas: {item.estrellas.join(" - ")}</span>
+
+                  <span>Números acertados: {item.totalNumeros}</span>
+
+                  <span>Estrellas acertadas: {item.totalEstrellas}</span>
+
+                  <span>Mejor resultado: {item.mejorResultado} aciertos</span>
+
+                  <span>Sorteos analizados: {item.sorteosAnalizados}</span>
+                </div>
+
+                <div className="ranking-total">
+                  {item.totalAciertos}
+                  <small>aciertos</small>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section> */}
 
       {/* MODAL DE ELIMINACIÓN */}
       {modalEliminarAbierto && (

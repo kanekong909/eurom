@@ -1,40 +1,20 @@
 import { useEffect, useState } from "react";
 import { supabase } from "./supabase";
+import { calcularCodigos } from "./codigos";
+import { coincidencias, evaluar, liquidar } from "./calculoPremios";
+import { ChartColumn, Clover, Star, Upload, Wallet } from "lucide-react";
 import "./Extras.css";
 
 const JUEGOS = {
   euro: { nombre: "EuroMillones", combos: "combinaciones", sorteos: "sorteos", precio: 2.5, letra: "C" },
   primi: { nombre: "La Primitiva", combos: "primitiva_combinaciones", sorteos: "primitiva_sorteos", precio: 1, letra: "P" },
 };
-const EURO = ["5+2", "5+1", "5+0", "4+2", "4+1", "3+2", "4+0", "2+2", "3+1", "3+0", "1+2", "2+1", "2+0"];
 
 const euros = (n) => n.toLocaleString("es-ES", { style: "currency", currency: "EUR", useGrouping: "always" });
-const dia = (f) => f.split("-").reverse().join("/");
-const aciertos = (a, b) => a.map(Number).filter((n) => b.map(Number).includes(n)).length;
-
-function categorias(juego, jugada, sorteo) {
-  const n = aciertos(jugada.numeros, sorteo.numeros_ganadores);
-  if (juego === "euro") {
-    const p = EURO.indexOf(`${n}+${aciertos(jugada.estrellas, sorteo.estrellas_ganadoras)}`);
-    return p < 0 ? [] : [`${p + 1}ª categoría`];
-  }
-  const reintegro = jugada.reintegro != null && Number(jugada.reintegro) === sorteo.reintegro;
-  const lista = [];
-  if (n === 6) lista.push(reintegro ? "Categoría especial" : "1ª categoría");
-  if (n === 5) lista.push(jugada.numeros.map(Number).includes(sorteo.complementario) ? "2ª categoría" : "3ª categoría");
-  if (n === 4) lista.push("4ª categoría");
-  if (n === 3) lista.push("5ª categoría");
-  if (reintegro && n !== 6) lista.push("Reintegro");
-  return lista;
-}
-
-// Devuelve el premio neto, o null si falta algún importe
-function premioNeto(juego, claves, sorteo) {
-  const importes = { ...(juego === "primi" ? { "5ª categoría": 8, Reintegro: 1 } : {}), ...sorteo.premios };
-  if (claves.some((c) => importes[c] === undefined)) return null;
-  const bruto = claves.reduce((t, c) => t + Number(importes[c]), 0);
-  return bruto - Math.max(0, bruto - 40000) * 0.2;
-}
+// "martes 29 de diciembre de 2026"
+const dia = (f) => new Date(`${f}T12:00:00`).toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).replace(",", "");
+const mes = (m) => new Date(`${m}-01T12:00:00`).toLocaleDateString("es-ES", { month: "long", year: "numeric" });
+const aciertos = (a, b) => coincidencias(a, b).length;
 
 async function leer(tabla, orden) {
   const { data, error } = await supabase.from(tabla).select("*").order(orden, { ascending: false });
@@ -45,7 +25,8 @@ async function leer(tabla, orden) {
 // Con los códigos C001 / P001 que usa la app
 async function leerCombos(juego) {
   const lista = await leer(JUEGOS[juego].combos, "created_at");
-  return lista.map((c, i) => ({ ...c, codigo: JUEGOS[juego].letra + String(lista.length - i).padStart(3, "0") }));
+  const codigos = calcularCodigos(lista, JUEGOS[juego].letra);
+  return lista.map((c) => ({ ...c, codigo: codigos[c.id] }));
 }
 
 function Bolas({ numeros, estrellas, marcados = [], estrellasMarcadas = [] }) {
@@ -61,28 +42,42 @@ function Bolas({ numeros, estrellas, marcados = [], estrellasMarcadas = [] }) {
 export function Menu({ apartado, onCambiar }) {
   const [avisos, setAvisos] = useState([]);
   const [fallo, setFallo] = useState("");
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
+    const recargar = () => setVersion((v) => v + 1);
+    window.addEventListener("datos-cambiados", recargar);
+    return () => window.removeEventListener("datos-cambiados", recargar);
+  }, []);
+
+  useEffect(() => {
+    let vigente = true; // descarta respuestas de una comprobación anterior
     async function comprobar() {
       const nuevos = [];
       for (const juego of Object.keys(JUEGOS)) {
         const [sorteo] = await leer(JUEGOS[juego].sorteos, "fecha_sorteo");
         if (!sorteo) continue;
         for (const c of await leerCombos(juego)) {
-          const claves = categorias(juego, c, sorteo);
+          const claves = evaluar(juego, c, sorteo).claves;
           if (claves.length) nuevos.push({ juego, c, sorteo, claves });
         }
       }
+      if (!vigente) return;
       setAvisos(nuevos);
+      setFallo("");
     }
-    comprobar().catch(() => setFallo("No se pudieron comprobar los premios."));
-  }, [apartado]);
+    comprobar().catch(() => vigente && setFallo("No se pudieron comprobar los premios."));
+    return () => {
+      vigente = false;
+    };
+  }, [apartado, version]);
 
   return (
     <div className="extras-menu">
       <nav>
-        {[["euromillones", "🎱 EuroMillones"], ["primitiva", "🍀 Primitiva"], ["analisis", "📊 Análisis"], ["balance", "💶 Balance"], ["importar", "⬆️ Importar"]].map(([id, texto]) => (
+        {[["euromillones", "EuroMillones", Star], ["primitiva", "Primitiva", Clover], ["analisis", "Análisis", ChartColumn], ["balance", "Balance", Wallet], ["importar", "Importar", Upload]].map(([id, texto, Icono]) => (
           <button key={id} type="button" aria-current={apartado === id ? "page" : undefined} onClick={() => onCambiar(id)}>
+            <Icono size={20} aria-hidden="true" />
             {texto}
           </button>
         ))}
@@ -92,15 +87,17 @@ export function Menu({ apartado, onCambiar }) {
         <details>
           <summary>🏆 {avisos.length} aviso(s) del último sorteo</summary>
           {avisos.map(({ juego, c, sorteo, claves }) => {
-            const neto = premioNeto(juego, claves, sorteo);
+            const neto = liquidar(juego, claves, sorteo).neto;
             const n = aciertos(c.numeros, sorteo.numeros_ganadores);
             const detalle = juego === "euro"
               ? `${n} números y ${aciertos(c.estrellas, sorteo.estrellas_ganadoras)} estrellas`
               : `${n} números`;
             return (
               <article key={c.id} className="extras-aviso">
-                <strong>{c.codigo} · {JUEGOS[juego].nombre} · {dia(sorteo.fecha_sorteo)}</strong>
-                <p>{claves.join(" + ")}: aciertas {detalle}. {neto === null ? "Falta registrar el importe." : `Premio: ${euros(neto)}`}</p>
+                <strong>{c.codigo} · {JUEGOS[juego].nombre}</strong>
+                <small className="extras-fecha">{dia(sorteo.fecha_sorteo)}</small>
+                <p>{claves.join(" + ")}: aciertas {detalle}.{neto === null && " Falta registrar el importe."}</p>
+                {neto !== null && <p className="extras-premio">Premio: {euros(neto)}</p>}
                 <small>Tu combinación</small>
                 <Bolas numeros={c.numeros} estrellas={c.estrellas} marcados={sorteo.numeros_ganadores} estrellasMarcadas={sorteo.estrellas_ganadoras} />
                 <small>Resultado del sorteo</small>
@@ -158,14 +155,15 @@ export function Balance() {
 
   const filas = datos.boletos.map((b) => {
     const sorteo = datos[b.juego].find((s) => s.fecha_sorteo === b.fecha_sorteo);
-    const premio = sorteo ? premioNeto(b.juego, categorias(b.juego, b, sorteo), sorteo) : null;
+    const premio = sorteo ? liquidar(b.juego, evaluar(b.juego, b, sorteo).claves, sorteo).neto : null;
     return { ...b, premio, estado: !sorteo ? "Sorteo sin registrar" : premio === null ? "Falta el importe" : euros(premio) };
   });
 
   const resumen = {};
   filas.forEach((f) => {
-    const clave = `${f.fecha_sorteo.slice(0, 7)} · ${JUEGOS[f.juego].nombre}`;
-    resumen[clave] ??= { gasto: 0, premio: 0 };
+    const periodo = f.fecha_sorteo.slice(0, 7);
+    const clave = `${periodo} ${f.juego}`;
+    resumen[clave] ??= { periodo, juego: f.juego, gasto: 0, premio: 0 };
     resumen[clave].gasto += Number(f.coste);
     resumen[clave].premio += f.premio ?? 0;
   });
@@ -174,7 +172,7 @@ export function Balance() {
 
   return (
     <main className="dashboard">
-      <h1>💶 Balance</h1>
+      <h1>Balance</h1>
       <section className="stats">
         <article className="stat-card"><span>Jugado</span><strong>{euros(gasto)}</strong></article>
         <article className="stat-card"><span>Ganado</span><strong>{euros(ganado)}</strong></article>
@@ -202,16 +200,29 @@ export function Balance() {
 
       <section className="panel">
         <h2>Por mes</h2>
-        {Object.entries(resumen).map(([clave, r]) => (
-          <p key={clave}>{clave}: jugado {euros(r.gasto)}, ganado {euros(r.premio)}, resultado {euros(r.premio - r.gasto)}</p>
-        ))}
+        {Object.entries(resumen).map(([clave, r]) => {
+          const neto = r.premio - r.gasto;
+          return (
+            <article key={clave} className="extras-mes">
+              <h3>{JUEGOS[r.juego].nombre} <small>{mes(r.periodo)}</small></h3>
+              <dl>
+                <div><dt>Jugado</dt><dd>{euros(r.gasto)}</dd></div>
+                <div><dt>Ganado</dt><dd className={r.premio > 0 ? "positivo" : undefined}>{euros(r.premio)}</dd></div>
+                <div><dt>Resultado</dt><dd className={neto > 0 ? "positivo" : neto < 0 ? "negativo" : undefined}>{neto > 0 && "+"}{euros(neto)}</dd></div>
+              </dl>
+            </article>
+          );
+        })}
       </section>
 
       <section className="panel extras-lista">
         <h2>Jugadas</h2>
         {filas.map((f) => (
           <p key={f.id}>
-            {dia(f.fecha_sorteo)} · {f.codigo} · {f.estado}
+            <span>
+              <small className="extras-fecha">{dia(f.fecha_sorteo)}</small>
+              {f.codigo} · <span className={f.premio > 0 ? "positivo" : undefined}>{f.estado}</span>
+            </span>
             <button type="button" className="danger-button" onClick={() => borrar(f.id)}>Borrar</button>
           </p>
         ))}
@@ -267,7 +278,7 @@ export function Importar({ onImportado }) {
 
   return (
     <main className="dashboard">
-      <h1>⬆️ Importar resultados</h1>
+      <h1>Importar resultados</h1>
       <section className="panel">
         <label>Lotería</label>
         <select value={juego} onChange={(e) => setJuego(e.target.value)}>

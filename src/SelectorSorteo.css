@@ -48,7 +48,7 @@
     display: grid;
     justify-items: center;
     padding: .4rem 0;
-    background: #ffffff12;
+    background: var(--hueco);
     color: var(--texto);
     font-size: 1.15rem;
 }
@@ -60,6 +60,6 @@
 }
 
 .selector-sorteo__dias button[aria-pressed="true"] {
-    background: var(--oro);
-    color: #221600;
+    background: var(--acento);
+    color: #fff;
 }

@@ -1,11 +1,11 @@
 .ana {
-    --acento: #4f7cff;
-    --bola: radial-gradient(circle at 32% 28%, #fff 10%, #dce3ff 45%, #8797d6);
+    --marca: var(--acento);
+    --bola: var(--hoja);
 }
 
 .ana--estrellas {
-    --acento: #ffc83d;
-    --bola: radial-gradient(circle at 32% 28%, #fff8d6 8%, #ffc83d 50%, #b87900);
+    --marca: var(--oro);
+    --bola: var(--oro);
 }
 
 .ana-filtros {
@@ -27,13 +27,14 @@
 }
 
 .ana-tipos button {
-    background: #ffffff14;
+    background: var(--hoja);
+    border-color: var(--borde);
     color: var(--texto);
 }
 
 .ana-tipos button[aria-pressed="true"] {
-    background: var(--acento);
-    color: #08102e;
+    background: var(--marca);
+    color: #fff;
 }
 
 .ana-rankings {
@@ -43,7 +44,7 @@
 }
 
 .ana-rankings article {
-    border-top: 3px solid var(--acento);
+    border-top: 3px solid var(--marca);
     padding-top: .7rem;
 }
 
@@ -76,14 +77,15 @@
     padding: 0;
     border-radius: 50%;
     background: var(--bola);
-    color: #14204f;
+    color: var(--texto);
+    border: 2px solid var(--marca);
     font-weight: 800;
 }
 
 .ana-detalle {
     margin: 0;
     padding: .8rem 1rem;
-    background: #0a153d;
+    background: var(--hoja);
     border-radius: 12px;
     color: var(--texto);
 }
@@ -94,18 +96,22 @@
     gap: .5rem;
 }
 
+.ana--estrellas .ana-tipos button[aria-pressed="true"] {
+    color: #2b1d00;
+}
+
 .ana .ana-celda {
     display: grid;
     justify-items: center;
     gap: .3rem;
     padding: .6rem .2rem;
-    background: #0a153d99;
+    background: var(--hoja);
     border: 2px solid transparent;
     color: var(--texto);
 }
 
 .ana .ana-celda[aria-pressed="true"] {
-    border-color: var(--acento);
+    border-color: var(--marca);
 }
 
 .ana-columna {
@@ -113,14 +119,14 @@
     align-items: flex-end;
     width: 14px;
     height: 90px;
-    background: #ffffff12;
+    background: var(--papel);
     border-radius: 8px;
     overflow: hidden;
 }
 
 .ana-columna span {
     width: 100%;
-    background: var(--acento);
+    background: var(--marca);
     border-radius: 8px;
     transition: height .3s;
 }

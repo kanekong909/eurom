@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "./supabase";
+import { calcularCodigos } from "./codigos";
 import "./App.css";
 import { Pencil, Trash2 } from "lucide-react";
 import Primitiva from "./Primitiva";
 import AnalisisEuroMillones from "./AnalisisEuroMillones";
-import { Premio, ImportesPremios, CATEGORIAS_EURO } from "./Premios";
+import { Premio, ImportesPremios } from "./Premios";
+import { CATEGORIAS_EURO, evaluar } from "./calculoPremios";
 import Modal from "./Modal";
 import SelectorSorteo from "./SelectorSorteo";
 import { Menu, Balance, Importar } from "./Extras";
@@ -44,48 +46,16 @@ function formatearFecha(fecha) {
 }
 
 function calcularAciertos(combinacion, sorteo) {
-  const numerosCombinacion = normalizarLista(combinacion.numeros);
-  const estrellasCombinacion = normalizarLista(combinacion.estrellas);
-  const numerosGanadores = normalizarLista(sorteo.numeros_ganadores);
-  const estrellasGanadoras = normalizarLista(sorteo.estrellas_ganadoras);
-
-  const numeros = numerosCombinacion.filter((n) =>
-    numerosGanadores.includes(n),
-  );
-  const estrellas = estrellasCombinacion.filter((n) =>
-    estrellasGanadoras.includes(n),
-  );
+  const { numeros, estrellas, claves } = evaluar("euro", combinacion, sorteo);
 
   return {
     numeros,
     estrellas,
+    claves,
     totalNumeros: numeros.length,
     totalEstrellas: estrellas.length,
     total: numeros.length + estrellas.length,
   };
-}
-
-const CATEGORIAS = [
-  "5+2",
-  "5+1",
-  "5+0",
-  "4+2",
-  "4+1",
-  "3+2",
-  "4+0",
-  "2+2",
-  "3+1",
-  "3+0",
-  "1+2",
-  "2+1",
-  "2+0",
-];
-
-function categoriaPremio({ totalNumeros, totalEstrellas }) {
-  const posicion = CATEGORIAS.indexOf(`${totalNumeros}+${totalEstrellas}`);
-  return posicion === -1
-    ? "Sin premio"
-    : `🏆 Premio de ${posicion + 1}ª categoría`;
 }
 
 function calcularRankingHistorico(combinaciones, sorteos) {
@@ -290,6 +260,11 @@ function App() {
     [combinaciones, sorteos],
   );
 
+  // El menú vuelve a comprobar los premios cuando cambian los datos.
+  useEffect(() => {
+    window.dispatchEvent(new Event("datos-cambiados"));
+  }, [combinaciones, sorteos]);
+
   // Los avisos se muestran arriba, sin obligar a desplazarse por la página.
   useEffect(() => {
     if (!error && !mensaje) return undefined;
@@ -300,20 +275,10 @@ function App() {
     return () => window.clearTimeout(temporizador);
   }, [error, mensaje]);
 
-  const codigosCombinaciones = useMemo(() => {
-    const ordenadas = [...combinaciones].sort((a, b) => {
-      const fechaA = new Date(a.created_at || 0).getTime();
-      const fechaB = new Date(b.created_at || 0).getTime();
-      if (fechaA !== fechaB) return fechaA - fechaB;
-      return String(a.id).localeCompare(String(b.id));
-    });
-
-    const codigos = {};
-    ordenadas.forEach((item, index) => {
-      codigos[item.id] = `C${String(index + 1).padStart(3, "0")}`;
-    });
-    return codigos;
-  }, [combinaciones]);
+  const codigosCombinaciones = useMemo(
+    () => calcularCodigos(combinaciones, "C"),
+    [combinaciones],
+  );
 
   /* SESIÓN */
 
@@ -1037,7 +1002,7 @@ function App() {
 
       <header className="topbar">
         <div>
-          <h1>🎱 EuroMillones</h1>
+          <h1>EuroMillones</h1>
           <p>Control de combinaciones</p>
         </div>
 
@@ -1071,7 +1036,7 @@ function App() {
       {/* ROTACIÓN */}
       <section className="panel rotation-panel">
         <div className="section-heading">
-          <h2>🎯 Rotación de combinaciones</h2>
+          <h2>Rotación de combinaciones</h2>
           <span>
             {cicloActivo
               ? `Ciclo ${String(cicloActivo.numero_ciclo).padStart(3, "0")}`
@@ -1188,7 +1153,7 @@ function App() {
       {/* RESULTADOS OFICIALES */}
       <section className="panel results-panel">
         <div className="section-heading">
-          <h2>🏆 Resultados de EuroMillones</h2>
+          <h2>Resultados de EuroMillones</h2>
           <span>{sorteos.length} sorteos registrados</span>
         </div>
 
@@ -1288,7 +1253,11 @@ function App() {
                             ))}
                           </div>
                           <div className="comparison-bottom">
-                            <strong>{categoriaPremio(item.aciertos)}</strong>
+                            <strong>
+                              {item.aciertos.claves.length
+                                ? `🏆 Premio de ${item.aciertos.claves[0]}`
+                                : "Sin premio"}
+                            </strong>
                             <span>Números: {item.aciertos.totalNumeros}/5</span>
                             <span>
                               Estrellas: {item.aciertos.totalEstrellas}/2
@@ -1307,13 +1276,7 @@ function App() {
                           <Premio
                             tabla="sorteos"
                             sorteo={sorteoActual}
-                            claves={[
-                              CATEGORIAS.indexOf(
-                                `${item.aciertos.totalNumeros}+${item.aciertos.totalEstrellas}`,
-                              ) + 1,
-                            ]
-                              .filter(Boolean)
-                              .map((n) => `${n}ª categoría`)}
+                            claves={item.aciertos.claves}
                           />
                         </article>
                       ))}
@@ -1667,9 +1630,7 @@ function App() {
 
             <div className="modal-info">
               <p>Esta acción eliminará únicamente el sorteo seleccionado.</p>
-              <p className="modal-info__keep">
-                Tus {combinaciones.length} combinaciones
-              </p>
+              <p className="modal-info__keep">Tus combinaciones se conservarán.</p>
               <p className="modal-info__warn">
                 Esta acción no se puede deshacer.
               </p>

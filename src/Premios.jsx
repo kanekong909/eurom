@@ -1,25 +1,6 @@
 import { useState } from "react";
 import { supabase } from "./supabase";
-
-const EXENTO = 40000; // por apuesta premiada
-const TIPO = 0.2; // sobre lo que supere el mínimo exento
-
-export const CATEGORIAS_PRIMITIVA = [
-  "Categoría especial",
-  "1ª categoría",
-  "2ª categoría",
-  "3ª categoría",
-  "4ª categoría",
-  "5ª categoría",
-  "Reintegro",
-];
-export const CATEGORIAS_EURO = Array.from(
-  { length: 13 },
-  (_, i) => `${i + 1}ª categoría`,
-);
-
-// Importes que no cambian de un sorteo a otro
-const FIJOS_PRIMITIVA = { "5ª categoría": 8, Reintegro: 1 };
+import { importesDe, liquidar } from "./calculoPremios";
 
 const conMiles = (v) =>
   v === undefined || v === ""
@@ -32,34 +13,27 @@ const conMiles = (v) =>
 
 const euros = (n) =>
   n.toLocaleString("es-ES", { style: "currency", currency: "EUR", useGrouping: "always" });
-const fijos = (tabla) => (tabla === "primitiva_sorteos" ? FIJOS_PRIMITIVA : {});
+const juegoDe = (tabla) => (tabla === "primitiva_sorteos" ? "primi" : "euro");
 
 export function Premio({ tabla, sorteo, claves }) {
   if (!claves.length) return null;
 
-  const importes = { ...fijos(tabla), ...sorteo.premios };
-  const faltan = claves.filter((c) => importes[c] === undefined);
+  const { faltan, bruto, impuesto, neto } = liquidar(juegoDe(tabla), claves, sorteo);
   if (faltan.length)
     return <strong>Falta el importe de: {faltan.join(", ")}</strong>;
-
-  const bruto = claves.reduce((total, c) => total + Number(importes[c]), 0);
-  const impuesto = Math.max(0, bruto - EXENTO) * TIPO;
 
   return (
     <strong>
       Premio: {euros(bruto)}
       {impuesto > 0
-        ? ` · Hacienda: −${euros(impuesto)} · Cobras: ${euros(bruto - impuesto)}`
+        ? ` · Hacienda: −${euros(impuesto)} · Cobras: ${euros(neto)}`
         : " (sin retención)"}
     </strong>
   );
 }
 
 export function ImportesPremios({ tabla, sorteo, categorias, onGuardado }) {
-  const [valores, setValores] = useState({
-    ...fijos(tabla),
-    ...sorteo.premios,
-  });
+  const [valores, setValores] = useState(() => importesDe(juegoDe(tabla), sorteo));
   const [estado, setEstado] = useState("");
 
   async function guardar() {

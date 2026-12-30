@@ -77,7 +77,7 @@ function AnalisisEuroMillones({ sorteos = [], onBack }) {
     <main className={`dashboard ana ana--${tipo}`}>
       <header className="topbar">
         <div>
-          <h1>📊 Análisis de EuroMillones</h1>
+          <h1>Análisis de EuroMillones</h1>
           <p>
             {filtrados.length} de {sorteos.length} sorteos
             {filtrados.length > 0 &&

@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "./supabase";
+import { calcularCodigos } from "./codigos";
 import { Pencil, Trash2 } from "lucide-react";
-import { Premio, ImportesPremios, CATEGORIAS_PRIMITIVA } from "./Premios";
+import { Premio, ImportesPremios } from "./Premios";
+import { CATEGORIAS_PRIMITIVA, evaluar } from "./calculoPremios";
 import Modal from "./Modal";
 import AnalisisPrimitiva from "./AnalisisPrimitiva";
 import SelectorSorteo from "./SelectorSorteo";
@@ -56,39 +58,19 @@ function formatearFecha(fecha) {
 }
 
 function calcularAciertos(combinacion, sorteo) {
-  const numeros = normalizarLista(combinacion.numeros);
-  const ganadores = normalizarLista(sorteo.numeros_ganadores);
-
-  const acertados = numeros.filter((n) => ganadores.includes(n));
-  const tieneComplementario = numeros.includes(Number(sorteo.complementario));
-
-  const tieneReintegro =
-    combinacion.reintegro !== null &&
-    combinacion.reintegro !== undefined &&
-    Number(combinacion.reintegro) === Number(sorteo.reintegro);
-
-  const premios = [];
-
-  if (acertados.length === 6) {
-    premios.push(tieneReintegro ? "Categoría especial" : "1ª categoría");
-  } else if (acertados.length === 5) {
-    premios.push(tieneComplementario ? "2ª categoría" : "3ª categoría");
-  } else if (acertados.length === 4) {
-    premios.push("4ª categoría");
-  } else if (acertados.length === 3) {
-    premios.push("5ª categoría");
-  }
-
-  if (tieneReintegro && acertados.length !== 6) premios.push("Reintegro");
-
-  const categoria = premios.join(" + ") || "Sin premio";
+  const { numeros, tieneComplementario, tieneReintegro, claves } = evaluar(
+    "primi",
+    combinacion,
+    sorteo,
+  );
 
   return {
-    acertados,
-    total: acertados.length,
+    acertados: numeros,
+    total: numeros.length,
     tieneComplementario,
     tieneReintegro,
-    categoria,
+    claves,
+    categoria: claves.join(" + ") || "Sin premio",
   };
 }
 
@@ -247,6 +229,11 @@ function Primitiva({ onBack }) {
 
     iniciar();
   }, []);
+
+  // El menú vuelve a comprobar los premios cuando cambian los datos.
+  useEffect(() => {
+    window.dispatchEvent(new Event("datos-cambiados"));
+  }, [combinaciones, sorteos]);
 
   useEffect(() => {
     if (!error && !mensaje) return;
@@ -677,19 +664,10 @@ function Primitiva({ onBack }) {
 
   const sorteoActual = sorteos.find((s) => s.id === sorteoSeleccionado);
 
-  const codigos = useMemo(() => {
-    const ordenadas = [...combinaciones].sort(
-      (a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0),
-    );
-
-    const resultado = {};
-
-    ordenadas.forEach((item, index) => {
-      resultado[item.id] = `P${String(index + 1).padStart(3, "0")}`;
-    });
-
-    return resultado;
-  }, [combinaciones]);
+  const codigos = useMemo(
+    () => calcularCodigos(combinaciones, "P"),
+    [combinaciones],
+  );
 
   const comparaciones = useMemo(() => {
     if (!sorteoActual) return [];
@@ -788,7 +766,7 @@ function Primitiva({ onBack }) {
 
       <header className="topbar">
         <div>
-          <h1>🍀 La Primitiva</h1>
+          <h1>La Primitiva</h1>
           <p>Control de combinaciones y resultados</p>
         </div>
 
@@ -809,7 +787,7 @@ function Primitiva({ onBack }) {
           className="secondary-button"
           onClick={() => setModal("analisis")}
         >
-          📊 Análisis
+          Ver análisis
         </button>
       </div>
 
@@ -829,7 +807,7 @@ function Primitiva({ onBack }) {
 
       <section className="panel">
         <div className="section-heading">
-          <h2>🔄 Ciclos de combinaciones</h2>
+          <h2>Ciclos de combinaciones</h2>
 
           {(!cicloActual || cicloActual.estado === "completado") && (
             <button
@@ -1089,7 +1067,7 @@ function Primitiva({ onBack }) {
 
       <section className="panel results-panel">
         <div className="section-heading">
-          <h2>🏆 Resultados oficiales</h2>
+          <h2>Resultados oficiales</h2>
           <span>{sorteos.length} sorteos registrados</span>
         </div>
 
@@ -1218,11 +1196,7 @@ function Primitiva({ onBack }) {
                             <Premio
                               tabla="primitiva_sorteos"
                               sorteo={sorteoActual}
-                              claves={
-                                item.aciertos.categoria === "Sin premio"
-                                  ? []
-                                  : item.aciertos.categoria.split(" + ")
-                              }
+                              claves={item.aciertos.claves}
                             />
                           </div>
                         </article>
@@ -1238,36 +1212,57 @@ function Primitiva({ onBack }) {
 
       {/* RANKING HISTÓRICO */}
 
-      <section className="ranking-section">
-        <h2>Ranking histórico</h2>
+      <section className="panel ranking-section">
+        <div className="section-heading">
+          <h2>Ranking histórico</h2>
+          <span>{sorteos.length} sorteos revisados</span>
+        </div>
         <p>
-          Rendimiento acumulado de tus combinaciones en los sorteos registrados.
+          Qué habría pasado si hubieras jugado cada combinación en todos los
+          sorteos registrados. No predice los próximos.
         </p>
 
         {ranking.length === 0 ? (
-          <p>No hay combinaciones registradas.</p>
+          <p className="empty">No hay combinaciones registradas.</p>
         ) : (
-          <div className="ranking-list">
+          <ol className="ranking-list">
             {ranking.map((item, index) => (
-              <div className="ranking-card" key={item.id}>
-                <div className="ranking-position">#{index + 1}</div>
-
-                <div className="ranking-info">
-                  <strong>{item.numeros.join(" - ")}</strong>
-                  <span>Reintegro: {item.reintegro ?? "Sin seleccionar"}</span>
-                  <span>Premios: {item.premios}</span>
-                  <span>Mejor resultado: {item.mejorResultado} aciertos</span>
-                  <span>Aciertos acumulados: {item.totalAciertos}</span>
-                  <span>Sorteos analizados: {item.sorteosAnalizados}</span>
+              <li className="ranking-card" key={item.id}>
+                <div className="ranking-cabecera">
+                  <span className="ranking-position">{index + 1}º</span>
+                  <strong>{codigos[item.id]}</strong>
+                  <span className="ranking-total">
+                    {item.totalAciertos} <small>números acertados en total</small>
+                  </span>
                 </div>
 
-                <div className="ranking-total">
-                  {item.totalAciertos}
-                  <small>aciertos</small>
+                <div className="balls">
+                  {normalizarLista(item.numeros).map((n) => (
+                    <span className="ball" key={n}>
+                      {n}
+                    </span>
+                  ))}
                 </div>
-              </div>
+
+                <dl>
+                  <div>
+                    <dt>Habría tenido premio</dt>
+                    <dd>
+                      {item.premios} de {item.sorteosAnalizados} veces
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Máximo en un sorteo</dt>
+                    <dd>{item.mejorResultado} de 6 números</dd>
+                  </div>
+                  <div>
+                    <dt>Tu reintegro</dt>
+                    <dd>{item.reintegro ?? "Sin elegir"}</dd>
+                  </div>
+                </dl>
+              </li>
             ))}
-          </div>
+          </ol>
         )}
       </section>
 

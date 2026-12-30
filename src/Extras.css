@@ -5,23 +5,70 @@
 }
 
 .extras-menu nav {
-    display: flex;
-    flex-wrap: wrap;
-    gap: .4rem;
+    position: fixed;
+    z-index: 25;
+    inset: auto 0 0 0;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding: .3rem .3rem calc(.3rem + env(safe-area-inset-bottom));
+    background: var(--hoja);
+    border-top: 1px solid var(--borde);
 }
 
 .extras-menu nav button {
-    flex: 1 1 auto;
-    min-height: 38px;
-    padding: .4rem .6rem;
-    font-size: .9rem;
-    background: #ffffff14;
-    color: var(--texto);
+    display: grid;
+    justify-items: center;
+    gap: .15rem;
+    min-width: 0;
+    padding: .35rem 0;
+    font-size: .68rem;
+    font-weight: 600;
+    background: transparent;
+    color: var(--suave);
 }
 
 .extras-menu nav button[aria-current="page"] {
-    background: var(--oro);
-    color: #221600;
+    background: var(--acento-suave);
+    color: var(--acento);
+}
+
+body {
+    padding-bottom: 5rem;
+}
+
+@media (min-width: 760px) {
+    body {
+        padding: 0 0 0 210px;
+    }
+
+    .extras-menu nav {
+        inset: 0 auto 0 0;
+        width: 210px;
+        display: flex;
+        flex-direction: column;
+        gap: .25rem;
+        padding: 1.2rem .8rem;
+        border: 0;
+        border-right: 1px solid var(--borde);
+    }
+
+    .extras-menu nav button {
+        display: flex;
+        align-items: center;
+        gap: .7rem;
+        padding: .6rem .8rem;
+        font-size: .95rem;
+    }
+}
+
+.extras-menu {
+    width: 100%;
+}
+
+/* Sin avisos, el menú fijo no ocupa sitio en la página */
+.extras-menu:not(:has(details, p)) {
+    position: absolute;
+    padding: 0;
 }
 
 textarea {
@@ -29,7 +76,7 @@ textarea {
     margin-bottom: .6rem;
     padding: .7rem;
     font: inherit;
-    background: #0a153d;
+    background: var(--hoja);
     color: var(--texto);
     border: 1px solid var(--borde);
     border-radius: 12px;
@@ -55,7 +102,7 @@ textarea {
 .extras-menu details {
     margin-top: .9rem;
     padding: .7rem 1rem;
-    background: #0a153d99;
+    background: var(--hoja);
     border: 1px solid var(--borde);
     border-radius: 12px;
 }
@@ -113,7 +160,7 @@ textarea {
 @keyframes latido {
     50% {
         border-color: var(--oro);
-        box-shadow: 0 0 18px #ffc83d80;
+        box-shadow: 0 0 0 4px #f5b70055;
     }
 }
 
@@ -122,4 +169,69 @@ textarea {
         opacity: 0;
         transform: translateY(16px);
     }
+}
+
+.extras-fecha {
+    display: block;
+    font-size: .8rem;
+}
+
+.positivo {
+    color: var(--verde);
+    font-weight: 700;
+}
+
+.negativo {
+    color: var(--rojo);
+}
+
+.extras-menu details .extras-premio {
+    color: var(--verde);
+    font-family: var(--titulos);
+    font-size: 1.25rem;
+    font-weight: 800;
+}
+
+/* Resumen mensual: título y tres cifras en columnas */
+.extras-mes {
+    padding: .9rem 0;
+    border-top: 1px solid var(--borde);
+}
+
+.extras-mes h3 {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: .3rem;
+    font-size: 1rem;
+}
+
+.extras-mes h3 small {
+    font-family: "Instrument Sans", system-ui, sans-serif;
+    font-weight: 500;
+}
+
+.extras-mes dl {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .5rem;
+    margin: 0;
+}
+
+.extras-mes dl div {
+    padding: .5rem .6rem;
+    background: var(--hueco);
+    border-radius: 10px;
+}
+
+.extras-mes dt {
+    color: var(--suave);
+    font-size: .75rem;
+}
+
+.extras-mes dd {
+    margin: 0;
+    font-family: var(--titulos);
+    font-size: clamp(.95rem, 4vw, 1.25rem);
+    font-weight: 800;
 }

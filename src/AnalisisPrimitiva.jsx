@@ -81,7 +81,7 @@ function AnalisisPrimitiva({ sorteos, combinaciones, onBack, onGuardado }) {
     <main className="dashboard ana">
       <header className="topbar">
         <div>
-          <h1>📊 Análisis de La Primitiva</h1>
+          <h1>Análisis de La Primitiva</h1>
           <p>{lista.length} de {sorteos.length} sorteos</p>
         </div>
         <button type="button" className="secondary-button" onClick={onBack}>← Volver</button>

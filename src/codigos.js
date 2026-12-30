@@ -1,5 +1,6 @@
-// Código visible de cada combinación (C001, P001...), por orden de creación.
-// El id desempata las que se guardaron en el mismo instante.
+// Código visible de cada combinación (C001, P001...).
+// Manda el número fijo de la base de datos (supabase/codigos_fijos.sql);
+// mientras no exista, se numera por orden de creación y el id desempata.
 export function calcularCodigos(combinaciones, letra) {
   const ordenadas = [...combinaciones].sort((a, b) => {
     const fechaA = new Date(a.created_at || 0).getTime();
@@ -9,6 +10,9 @@ export function calcularCodigos(combinaciones, letra) {
   });
 
   return Object.fromEntries(
-    ordenadas.map((item, i) => [item.id, `${letra}${String(i + 1).padStart(3, "0")}`]),
+    ordenadas.map((item, i) => [
+      item.id,
+      `${letra}${String(item.codigo_num ?? i + 1).padStart(3, "0")}`,
+    ]),
   );
 }

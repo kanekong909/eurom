@@ -61,5 +61,5 @@
 
 .selector-sorteo__dias button[aria-pressed="true"] {
     background: var(--acento);
-    color: #fff;
+    color: var(--sobre-acento);
 }

@@ -5,7 +5,9 @@ import { Pencil, Trash2 } from "lucide-react";
 import { Premio, ImportesPremios } from "./Premios";
 import { CATEGORIAS_PRIMITIVA, evaluar } from "./calculoPremios";
 import Modal from "./Modal";
-import AnalisisPrimitiva from "./AnalisisPrimitiva";
+import ModalConfirmar from "./components/ModalConfirmar";
+import SelectorBolas from "./components/SelectorBolas";
+import Analisis from "./Analisis";
 import SelectorSorteo from "./SelectorSorteo";
 
 /* =========================================
@@ -72,79 +74,6 @@ function calcularAciertos(combinacion, sorteo) {
     claves,
     categoria: claves.join(" + ") || "Sin premio",
   };
-}
-
-function SelectorPrimitiva({
-  titulo,
-  seleccionados,
-  onChange,
-  total = 6,
-  maximo = 49,
-}) {
-  const valores = Array.from({ length: maximo }, (_, i) => i + 1);
-
-  function alternar(valor) {
-    if (seleccionados.includes(valor)) {
-      onChange(seleccionados.filter((n) => n !== valor));
-      return;
-    }
-
-    if (seleccionados.length >= total) return;
-
-    onChange([...seleccionados, valor].sort((a, b) => a - b));
-  }
-
-  return (
-    <div className="ball-selector">
-      <div className="ball-selector__header">
-        <label className="ball-selector__title">{titulo}</label>
-        <span
-          className={`ball-selector__count ${
-            seleccionados.length === total ? "is-complete" : ""
-          }`}
-        >
-          {seleccionados.length} / {total} seleccionados
-        </span>
-      </div>
-
-      <div className="ball-selector__grid" role="group" aria-label={titulo}>
-        {valores.map((valor) => {
-          const activo = seleccionados.includes(valor);
-          const bloqueado = !activo && seleccionados.length >= total;
-
-          return (
-            <button
-              key={valor}
-              type="button"
-              className={`ball-pick ${activo ? "is-active" : ""}`}
-              aria-pressed={activo}
-              disabled={bloqueado}
-              onClick={() => alternar(valor)}
-            >
-              {valor}
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="ball-selector__footer">
-        <span className="ball-selector__picked">
-          {seleccionados.length
-            ? `Elegidos: ${seleccionados.join(", ")}`
-            : "Toca las bolas para elegir"}
-        </span>
-
-        <button
-          type="button"
-          className="secondary-button ball-selector__clear"
-          onClick={() => onChange([])}
-          disabled={seleccionados.length === 0}
-        >
-          Limpiar
-        </button>
-      </div>
-    </div>
-  );
 }
 
 /* =========================================
@@ -334,7 +263,7 @@ function Primitiva({ onBack }) {
     setMensaje("");
 
     try {
-      const { data, error } = await supabase.rpc("crear_ciclo_primitiva");
+      const { error } = await supabase.rpc("crear_ciclo_primitiva");
 
       if (error) throw error;
 
@@ -417,7 +346,7 @@ function Primitiva({ onBack }) {
       setReintegro("");
       setCategoria("mixta");
 
-      await cargarCombinaciones();
+      await Promise.all([cargarCombinaciones(), cargarCiclo()]);
       setMensaje("Combinación guardada correctamente.");
     } catch (err) {
       setError(err.message || "No se pudo guardar la combinación.");
@@ -727,11 +656,10 @@ function Primitiva({ onBack }) {
 
   if (modal === "analisis") {
     return (
-      <AnalisisPrimitiva
-        sorteos={sorteos}
-        combinaciones={combinaciones}
+      <Analisis
+        juegoInicial="primi"
         onBack={() => setModal("")}
-        onGuardado={cargarCombinaciones}
+        onGuardado={() => Promise.all([cargarCombinaciones(), cargarCiclo()])}
       />
     );
   }
@@ -960,7 +888,13 @@ function Primitiva({ onBack }) {
           <p className="empty">Todavía no tienes combinaciones guardadas.</p>
         ) : (
           <div className="combinations">
-            {combinaciones.map((item) => (
+            {[...combinaciones]
+              .sort((a, b) =>
+                codigos[a.id].localeCompare(codigos[b.id], "es", {
+                  numeric: true,
+                }),
+              )
+              .map((item) => (
               <article className="combination" key={item.id}>
                 <div className="combination-heading">
                   <strong>{codigos[item.id]}</strong>
@@ -969,7 +903,9 @@ function Primitiva({ onBack }) {
 
                 {editando === item.id ? (
                   <form className="combination-form" onSubmit={guardarEdicion}>
-                    <SelectorPrimitiva
+                    <SelectorBolas
+                      total={6}
+                      maximo={49}
                       titulo="Editar números"
                       seleccionados={numerosEdicion}
                       onChange={setNumerosEdicion}
@@ -1269,119 +1205,47 @@ function Primitiva({ onBack }) {
       {/* MODALES */}
 
       {eliminarCombinacion && (
-        <div
-          className="modal-backdrop"
-          role="presentation"
-          onClick={() => !eliminando && setEliminarCombinacion(null)}
+        <ModalConfirmar
+          titulo="¿Eliminar esta combinación?"
+          textoConfirmar="Sí, eliminar"
+          procesando={eliminando}
+          onConfirmar={confirmarEliminarCombinacion}
+          onCancelar={() => setEliminarCombinacion(null)}
         >
-          <section
-            className="modal-dialog"
-            role="dialog"
-            aria-modal="true"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="modal-icon">!</div>
-            <h2 className="modal-title">¿Eliminar esta combinación?</h2>
-            <p className="modal-description">
-              Se eliminará {codigos[eliminarCombinacion.id]} y su asociación con
-              los ciclos.
-            </p>
-
-            <div className="modal-actions">
-              <button
-                className="secondary-button"
-                onClick={() => setEliminarCombinacion(null)}
-                disabled={eliminando}
-              >
-                Cancelar
-              </button>
-              <button
-                className="danger-button"
-                onClick={confirmarEliminarCombinacion}
-                disabled={eliminando}
-              >
-                {eliminando ? "Eliminando..." : "Sí, eliminar"}
-              </button>
-            </div>
-          </section>
-        </div>
+          <p className="modal-description">
+            Se eliminará {codigos[eliminarCombinacion.id]} y su asociación con
+            los ciclos.
+          </p>
+        </ModalConfirmar>
       )}
 
       {eliminarTodasAbierto && (
-        <div
-          className="modal-backdrop"
-          role="presentation"
-          onClick={() => !eliminando && setEliminarTodasAbierto(false)}
+        <ModalConfirmar
+          titulo="¿Eliminar todas las combinaciones?"
+          textoConfirmar="Eliminar todas"
+          procesando={eliminando}
+          onConfirmar={confirmarEliminarTodas}
+          onCancelar={() => setEliminarTodasAbierto(false)}
         >
-          <section
-            className="modal-dialog"
-            role="dialog"
-            aria-modal="true"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="modal-icon">!</div>
-            <h2 className="modal-title">¿Eliminar todas las combinaciones?</h2>
-            <p className="modal-description">
-              Se eliminarán las combinaciones de La Primitiva y sus ciclos. Los
-              sorteos oficiales se conservarán.
-            </p>
-
-            <div className="modal-actions">
-              <button
-                className="secondary-button"
-                onClick={() => setEliminarTodasAbierto(false)}
-                disabled={eliminando}
-              >
-                Cancelar
-              </button>
-              <button
-                className="danger-button"
-                onClick={confirmarEliminarTodas}
-                disabled={eliminando}
-              >
-                {eliminando ? "Eliminando..." : "Eliminar todas"}
-              </button>
-            </div>
-          </section>
-        </div>
+          <p className="modal-description">
+            Se eliminarán las combinaciones de La Primitiva y sus ciclos. Los
+            sorteos oficiales se conservarán.
+          </p>
+        </ModalConfirmar>
       )}
 
       {sorteoEliminar && (
-        <div
-          className="modal-backdrop"
-          role="presentation"
-          onClick={() => !eliminandoSorteo && setSorteoEliminar(null)}
+        <ModalConfirmar
+          titulo="¿Eliminar este sorteo?"
+          textoConfirmar="Sí, eliminar"
+          procesando={eliminandoSorteo}
+          onConfirmar={confirmarEliminarSorteo}
+          onCancelar={() => setSorteoEliminar(null)}
         >
-          <section
-            className="modal-dialog"
-            role="dialog"
-            aria-modal="true"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="modal-icon">!</div>
-            <h2 className="modal-title">¿Eliminar este sorteo?</h2>
-            <p className="modal-description">
-              Resultado del {formatearFecha(sorteoEliminar.fecha_sorteo)}.
-            </p>
-
-            <div className="modal-actions">
-              <button
-                className="secondary-button"
-                onClick={() => setSorteoEliminar(null)}
-                disabled={eliminandoSorteo}
-              >
-                Cancelar
-              </button>
-              <button
-                className="danger-button"
-                onClick={confirmarEliminarSorteo}
-                disabled={eliminandoSorteo}
-              >
-                {eliminandoSorteo ? "Eliminando..." : "Sí, eliminar"}
-              </button>
-            </div>
-          </section>
-        </div>
+          <p className="modal-description">
+            Resultado del {formatearFecha(sorteoEliminar.fecha_sorteo)}.
+          </p>
+        </ModalConfirmar>
       )}
 
       <Modal
@@ -1390,7 +1254,9 @@ function Primitiva({ onBack }) {
         onCerrar={() => setModal("")}
       >
         <form className="combination-form" onSubmit={guardarCombinacion}>
-          <SelectorPrimitiva
+          <SelectorBolas
+            total={6}
+            maximo={49}
             titulo="Selecciona 6 números"
             seleccionados={numeros}
             onChange={setNumeros}
@@ -1456,7 +1322,9 @@ function Primitiva({ onBack }) {
             />
           </div>
 
-          <SelectorPrimitiva
+          <SelectorBolas
+            total={6}
+            maximo={49}
             titulo="Selecciona los 6 números ganadores"
             seleccionados={numerosGanadores}
             onChange={setNumerosGanadores}

@@ -11,6 +11,9 @@
   --suave: #56637d;
   --acento: #1f3fa6;
   --acento-suave: #e6ebfa;
+  --sobre-acento: #fff;
+  --primi: #0b6b4f;
+  --primi-suave: #e1f1ea;
   --oro: #f5b700;
   --verde: #0b7a53;
   --rojo: #c4223d;
@@ -18,10 +21,29 @@
   --titulos: "Bricolage Grotesque", system-ui, sans-serif;
 }
 
+/* Modo oscuro */
+:root[data-tema="oscuro"] {
+  color-scheme: dark;
+  --papel: #0e1424;
+  --hoja: #18213a;
+  --hueco: #121a2f;
+  --borde: #2e3a5c;
+  --texto: #eef1fa;
+  --suave: #a9b3cf;
+  --acento: #93a9ff;
+  --acento-suave: #232f5a;
+  --sobre-acento: #0b1230;
+  --primi: #5fd3a8;
+  --primi-suave: #17392f;
+  --verde: #4fd39b;
+  --rojo: #ff7a8c;
+}
+
 /* La Primitiva cambia el color de toda la app */
-:root:has(.extras-menu nav button:nth-child(2)[aria-current="page"]) {
-  --acento: #0b6b4f;
-  --acento-suave: #e1f1ea;
+:root:has(.extras-menu nav button:nth-child(2)[aria-current="page"]):not(:has(.ana--euro)),
+:root:has(.ana--primi) {
+  --acento: var(--primi);
+  --acento-suave: var(--primi-suave);
 }
 
 *,
@@ -88,7 +110,7 @@ button {
   cursor: pointer;
   font-weight: 700;
   background: var(--acento);
-  color: #fff;
+  color: var(--sobre-acento);
   transition: filter .2s, background-color .2s;
 }
 
@@ -398,7 +420,7 @@ button:disabled {
 .ball-pick.is-active {
   background: var(--acento);
   border-color: var(--acento);
-  color: #fff;
+  color: var(--sobre-acento);
   animation: pop .3s ease;
 }
 

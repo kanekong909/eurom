@@ -1,13 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { supabase } from "./supabase";
 import { calcularCodigos } from "./codigos";
 import "./App.css";
 import { Pencil, Trash2 } from "lucide-react";
 import Primitiva from "./Primitiva";
-import AnalisisEuroMillones from "./AnalisisEuroMillones";
+import Analisis from "./Analisis";
 import { Premio, ImportesPremios } from "./Premios";
 import { CATEGORIAS_EURO, evaluar } from "./calculoPremios";
 import Modal from "./Modal";
+import ModalConfirmar from "./components/ModalConfirmar";
+import SelectorBolas from "./components/SelectorBolas";
+import { Acceso, NuevaPassword } from "./Acceso";
 import SelectorSorteo from "./SelectorSorteo";
 import { Menu, Balance, Importar } from "./Extras";
 
@@ -58,59 +61,6 @@ function calcularAciertos(combinacion, sorteo) {
   };
 }
 
-function calcularRankingHistorico(combinaciones, sorteos) {
-  if (!Array.isArray(combinaciones) || !Array.isArray(sorteos)) {
-    return [];
-  }
-
-  return combinaciones
-    .map((combinacion) => {
-      let totalNumeros = 0;
-      let totalEstrellas = 0;
-      let mejorResultado = 0;
-      let sorteosAnalizados = 0;
-
-      sorteos.forEach((sorteo) => {
-        const numeros = normalizarLista(combinacion.numeros);
-        const estrellas = normalizarLista(combinacion.estrellas);
-
-        const ganadores = normalizarLista(sorteo.numeros_ganadores);
-        const estrellasGanadoras = normalizarLista(sorteo.estrellas_ganadoras);
-
-        const aciertosNumeros = numeros.filter((n) =>
-          ganadores.includes(n),
-        ).length;
-
-        const aciertosEstrellas = estrellas.filter((e) =>
-          estrellasGanadoras.includes(e),
-        ).length;
-
-        totalNumeros += aciertosNumeros;
-        totalEstrellas += aciertosEstrellas;
-
-        mejorResultado = Math.max(
-          mejorResultado,
-          aciertosNumeros + aciertosEstrellas,
-        );
-
-        sorteosAnalizados++;
-      });
-
-      return {
-        ...combinacion,
-        totalNumeros,
-        totalEstrellas,
-        totalAciertos: totalNumeros + totalEstrellas,
-        mejorResultado,
-        sorteosAnalizados,
-      };
-    })
-    .sort(
-      (a, b) =>
-        b.totalNumeros - a.totalNumeros || b.totalEstrellas - a.totalEstrellas,
-    );
-}
-
 const COMBINACIONES_INICIALES = [
   { numeros: [15, 22, 37, 44, 49], estrellas: [5, 10] },
   { numeros: [7, 18, 24, 36, 43], estrellas: [6, 8] },
@@ -128,93 +78,13 @@ const COMBINACIONES_INICIALES = [
 ];
 
 /* =========================================
-   SELECTOR VISUAL DE BOLAS
-========================================= */
-
-function SelectorBolas({
-  titulo,
-  total,
-  maximo,
-  seleccionados,
-  onChange,
-  tipo = "numero",
-}) {
-  const valores = Array.from({ length: maximo }, (_, i) => i + 1);
-  const esEstrella = tipo === "estrella";
-
-  function alternar(valor) {
-    if (seleccionados.includes(valor)) {
-      onChange(seleccionados.filter((n) => n !== valor));
-      return;
-    }
-    if (seleccionados.length >= total) return;
-    onChange([...seleccionados, valor].sort((a, b) => a - b));
-  }
-
-  return (
-    <div className="ball-selector">
-      <div className="ball-selector__header">
-        <label className="ball-selector__title">{titulo}</label>
-        <span
-          className={`ball-selector__count ${seleccionados.length === total ? "is-complete" : ""}`}
-          aria-live="polite"
-        >
-          {seleccionados.length} / {total} seleccionados
-        </span>
-      </div>
-
-      <div className="ball-selector__grid" role="group" aria-label={titulo}>
-        {valores.map((valor) => {
-          const activo = seleccionados.includes(valor);
-          const bloqueado = !activo && seleccionados.length >= total;
-          return (
-            <button
-              key={valor}
-              type="button"
-              className={`ball-pick ${activo ? "is-active" : ""} ${esEstrella ? "is-star" : ""}`}
-              aria-pressed={activo}
-              aria-label={`${esEstrella ? "Estrella" : "Número"} ${valor}${activo ? ", seleccionado" : ""}`}
-              onClick={() => alternar(valor)}
-              disabled={bloqueado}
-            >
-              {valor}
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="ball-selector__footer">
-        <span className="ball-selector__picked">
-          {seleccionados.length
-            ? `Elegidos: ${seleccionados.join(", ")}`
-            : "Toca las bolas para elegir"}
-        </span>
-        <button
-          type="button"
-          className="secondary-button ball-selector__clear"
-          onClick={() => onChange([])}
-          disabled={seleccionados.length === 0}
-        >
-          Limpiar
-        </button>
-      </div>
-    </div>
-  );
-}
-
-/* =========================================
    COMPONENTE PRINCIPAL
 ========================================= */
 
 function App() {
   const [session, setSession] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [modoRegistro, setModoRegistro] = useState(false);
-  const [mostrarPassword, setMostrarPassword] = useState(false);
   const [recuperacion, setRecuperacion] = useState(false);
-  const [nuevaPassword, setNuevaPassword] = useState("");
 
   const [apartado, setApartado] = useState("euromillones");
 
@@ -255,11 +125,6 @@ function App() {
 
   const [modal, setModal] = useState("");
 
-  const rankingHistorico = useMemo(
-    () => calcularRankingHistorico(combinaciones, sorteos),
-    [combinaciones, sorteos],
-  );
-
   // El menú vuelve a comprobar los premios cuando cambian los datos.
   useEffect(() => {
     window.dispatchEvent(new Event("datos-cambiados"));
@@ -298,6 +163,13 @@ function App() {
     const { data: listener } = supabase.auth.onAuthStateChange(
       (event, nuevaSesion) => {
         setSession(nuevaSesion);
+        if (!nuevaSesion) {
+          setCombinaciones([]);
+          setCicloActivo(null);
+          setElementosCiclo([]);
+          setSorteos([]);
+          setSorteoSeleccionado("");
+        }
         if (event === "PASSWORD_RECOVERY") {
           setRecuperacion(true);
           setError("");
@@ -312,18 +184,6 @@ function App() {
     };
   }, []);
 
-  useEffect(() => {
-    if (!session?.user) {
-      setCombinaciones([]);
-      setCicloActivo(null);
-      setElementosCiclo([]);
-      setSorteos([]);
-      setSorteoSeleccionado("");
-      return;
-    }
-    cargarDatos();
-  }, [session]);
-
   async function cargarDatos() {
     await Promise.all([
       cargarCombinaciones(),
@@ -331,6 +191,13 @@ function App() {
       cargarSorteos(),
     ]);
   }
+
+  // Solo al entrar o cambiar de usuario, no en cada renovación de la sesión
+  const userId = session?.user?.id;
+  const cargarAlEntrar = useEffectEvent(cargarDatos);
+  useEffect(() => {
+    if (userId) cargarAlEntrar();
+  }, [userId]);
 
   /* COMBINACIONES */
 
@@ -378,7 +245,7 @@ function App() {
         .insert(filas);
       if (errorInsercion) throw errorInsercion;
 
-      await cargarCombinaciones();
+      await Promise.all([cargarCombinaciones(), cargarRotacion()]);
       setMensaje(
         "Se importaron correctamente las 13 combinaciones, incluidas las repetidas.",
       );
@@ -448,7 +315,7 @@ function App() {
       setNumeros([]);
       setEstrellas([]);
       setCategoria("mixta");
-      await cargarCombinaciones();
+      await Promise.all([cargarCombinaciones(), cargarRotacion()]);
       setMensaje("Combinación guardada correctamente.");
     } catch (err) {
       setError(err.message || "No se pudo guardar la combinación.");
@@ -740,81 +607,7 @@ function App() {
     }
   }
 
-  /* AUTENTICACIÓN */
-
-  async function enviarRecuperacion() {
-    setError("");
-    setMensaje("");
-    if (!email.trim()) {
-      setError("Introduce primero tu correo electrónico.");
-      return;
-    }
-
-    try {
-      const { error: errorEnvio } = await supabase.auth.resetPasswordForEmail(
-        email.trim(),
-        {
-          redirectTo: window.location.origin,
-        },
-      );
-      if (errorEnvio) throw errorEnvio;
-      setMensaje(
-        "Te hemos enviado un enlace para cambiar tu contraseña. Revisa tu correo.",
-      );
-    } catch (err) {
-      setError(err.message || "No se pudo enviar el correo de recuperación.");
-    }
-  }
-
-  async function cambiarPassword(e) {
-    e.preventDefault();
-    setError("");
-    setMensaje("");
-
-    if (nuevaPassword.length < 6) {
-      setError("La nueva contraseña debe tener al menos 6 caracteres.");
-      return;
-    }
-
-    try {
-      const { error: errorCambio } = await supabase.auth.updateUser({
-        password: nuevaPassword,
-      });
-      if (errorCambio) throw errorCambio;
-      setNuevaPassword("");
-      setRecuperacion(false);
-      setMostrarPassword(false);
-      setMensaje("Contraseña actualizada correctamente.");
-    } catch (err) {
-      setError(err.message || "No se pudo actualizar la contraseña.");
-    }
-  }
-
-  async function autenticar(e) {
-    e.preventDefault();
-    setError("");
-    setMensaje("");
-
-    if (password.length < 6) {
-      setError("La contraseña debe tener al menos 6 caracteres.");
-      return;
-    }
-
-    try {
-      const resultado = modoRegistro
-        ? await supabase.auth.signUp({ email, password })
-        : await supabase.auth.signInWithPassword({ email, password });
-
-      if (resultado.error) throw resultado.error;
-      if (modoRegistro && !resultado.data.session) {
-        setMensaje(
-          "Cuenta creada. Revisa tu correo para confirmar el registro.",
-        );
-      }
-    } catch (err) {
-      setError(err.message || "No se pudo completar la autenticación.");
-    }
-  }
+  /* SESIÓN: CIERRE */
 
   async function cerrarSesion() {
     setError("");
@@ -828,107 +621,21 @@ function App() {
 
   if (recuperacion) {
     return (
-      <main className="auth-page">
-        <section className="auth-card">
-          <div className="logo">🔐</div>
-          <h1>Nueva contraseña</h1>
-          <p>Escribe la nueva contraseña para tu cuenta.</p>
-          <form onSubmit={cambiarPassword}>
-            <label>Nueva contraseña</label>
-            <input
-              type={mostrarPassword ? "text" : "password"}
-              value={nuevaPassword}
-              onChange={(e) => setNuevaPassword(e.target.value)}
-              placeholder="Mínimo 6 caracteres"
-              minLength={6}
-              autoComplete="new-password"
-              required
-            />
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={() => setMostrarPassword(!mostrarPassword)}
-            >
-              {mostrarPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
-            </button>
-            <button type="submit">Guardar nueva contraseña</button>
-          </form>
-          {error && <p className="error">{error}</p>}
-          {mensaje && <p className="success">{mensaje}</p>}
-        </section>
-      </main>
+      <NuevaPassword
+        onListo={() => {
+          setRecuperacion(false);
+          setMensaje("Contraseña actualizada correctamente.");
+        }}
+      />
     );
   }
 
-  if (!session) {
-    return (
-      <main className="auth-page">
-        <section className="auth-card">
-          <div className="logo">🎱</div>
-          <h1>EuroMillones</h1>
-          <p>Control de combinaciones y ciclos</p>
-          <form onSubmit={autenticar}>
-            <label>Correo electrónico</label>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="correo@ejemplo.com"
-              autoComplete="email"
-              required
-            />
-            <label>Contraseña</label>
-            <input
-              type={mostrarPassword ? "text" : "password"}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Mínimo 6 caracteres"
-              minLength={6}
-              autoComplete={modoRegistro ? "new-password" : "current-password"}
-              required
-            />
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={() => setMostrarPassword(!mostrarPassword)}
-            >
-              {mostrarPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
-            </button>
-            <button type="submit">
-              {modoRegistro ? "Crear cuenta" : "Iniciar sesión"}
-            </button>
-          </form>
-          {!modoRegistro && (
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={enviarRecuperacion}
-            >
-              He olvidado mi contraseña
-            </button>
-          )}
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={() => {
-              setModoRegistro(!modoRegistro);
-              setError("");
-              setMensaje("");
-            }}
-          >
-            {modoRegistro ? "Ya tengo una cuenta" : "Crear una cuenta nueva"}
-          </button>
-          {error && <p className="error">{error}</p>}
-          {mensaje && <p className="success">{mensaje}</p>}
-        </section>
-      </main>
-    );
-  }
+  if (!session) return <Acceso errorInicial={error} />;
 
   const menu = <Menu apartado={apartado} onCambiar={setApartado} />;
   const volver = () => setApartado("euromillones");
   const pantallas = {
-    analisis: <AnalisisEuroMillones sorteos={sorteos} onBack={volver} />,
+    analisis: <Analisis onBack={volver} onGuardado={cargarDatos} />,
     primitiva: <Primitiva onBack={volver} />,
     balance: <Balance />,
     importar: <Importar onImportado={cargarDatos} />,
@@ -1330,7 +1037,13 @@ function App() {
           </div>
         ) : (
           <div className="combinations">
-            {combinaciones.map((item) => (
+            {[...combinaciones]
+              .sort((a, b) =>
+                codigosCombinaciones[a.id].localeCompare(codigosCombinaciones[b.id], "es", {
+                  numeric: true,
+                }),
+              )
+              .map((item) => (
               <article className="combination" key={item.id}>
                 <div className="combination-heading">
                   <strong>
@@ -1435,228 +1148,81 @@ function App() {
         )}
       </section>
 
-      {/* <section className="ranking-section">
-        <h2>Ranking histórico</h2>
-
-        <p>
-          Rendimiento acumulado de tus combinaciones en todos los sorteos
-          registrados.
-        </p>
-
-        {rankingHistorico.length === 0 ? (
-          <p>No hay combinaciones registradas.</p>
-        ) : (
-          <div className="ranking-list">
-            {rankingHistorico.map((item, index) => (
-              <div className="ranking-card" key={item.id}>
-                <div className="ranking-position">#{index + 1}</div>
-
-                <div className="ranking-info">
-                  <strong>{item.numeros.join(" - ")}</strong>
-
-                  <span>Estrellas: {item.estrellas.join(" - ")}</span>
-
-                  <span>Números acertados: {item.totalNumeros}</span>
-
-                  <span>Estrellas acertadas: {item.totalEstrellas}</span>
-
-                  <span>Mejor resultado: {item.mejorResultado} aciertos</span>
-
-                  <span>Sorteos analizados: {item.sorteosAnalizados}</span>
-                </div>
-
-                <div className="ranking-total">
-                  {item.totalAciertos}
-                  <small>aciertos</small>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section> */}
-
-      {/* MODAL DE ELIMINACIÓN */}
       {modalEliminarAbierto && (
-        <div
-          role="presentation"
-          className="modal-backdrop"
-          onClick={() => setModalEliminarAbierto(false)}
+        <ModalConfirmar
+          titulo="¿Eliminar todas las combinaciones?"
+          textoConfirmar="Eliminar combinaciones"
+          procesando={eliminandoCombinaciones}
+          onConfirmar={confirmarEliminacionCombinaciones}
+          onCancelar={() => setModalEliminarAbierto(false)}
         >
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="modal-eliminar-titulo"
-            aria-describedby="modal-eliminar-descripcion"
-            className="modal-dialog"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="modal-icon" aria-hidden="true">
-              !
-            </div>
-            <h2 id="modal-eliminar-titulo" className="modal-title">
-              ¿Eliminar todas las combinaciones?
-            </h2>
-            <p id="modal-eliminar-descripcion" className="modal-description">
-              Vas a eliminar definitivamente{" "}
-              <strong>
-                {combinaciones.length}{" "}
-                {combinaciones.length === 1 ? "combinación" : "combinaciones"}
-              </strong>{" "}
-              de tu cuenta y sus relaciones con los ciclos.
-            </p>
-            <div className="modal-info">
-              <p className="modal-info__keep">Se conservarán:</p>
-              <ul>
-                <li>Tu cuenta de usuario.</li>
-                <li>Los ciclos, aunque quedarán sin combinaciones.</li>
-                <li>Los sorteos registrados.</li>
-              </ul>
-              <p className="modal-info__warn">
-                Esta acción no se puede deshacer.
-              </p>
-            </div>
-            <div className="modal-actions">
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={() => setModalEliminarAbierto(false)}
-                disabled={eliminandoCombinaciones}
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                className="danger-button"
-                onClick={confirmarEliminacionCombinaciones}
-                disabled={eliminandoCombinaciones}
-              >
-                {eliminandoCombinaciones
-                  ? "Eliminando..."
-                  : "Eliminar combinaciones"}
-              </button>
-            </div>
-          </section>
-        </div>
+          <p className="modal-description">
+            Vas a eliminar definitivamente{" "}
+            <strong>
+              {combinaciones.length}{" "}
+              {combinaciones.length === 1 ? "combinación" : "combinaciones"}
+            </strong>{" "}
+            de tu cuenta y sus relaciones con los ciclos.
+          </p>
+          <div className="modal-info">
+            <p className="modal-info__keep">Se conservarán:</p>
+            <ul>
+              <li>Tu cuenta de usuario.</li>
+              <li>Los ciclos, aunque quedarán sin combinaciones.</li>
+              <li>Los sorteos registrados.</li>
+            </ul>
+            <p className="modal-info__warn">Esta acción no se puede deshacer.</p>
+          </div>
+        </ModalConfirmar>
       )}
 
-      {/* MODAL PARA ELIMINAR UNA COMBINACIÓN */}
       {combinacionEliminar && (
-        <div
-          className="modal-backdrop"
-          role="presentation"
-          onClick={() => {
-            if (!eliminandoIndividual) setCombinacionEliminar(null);
-          }}
+        <ModalConfirmar
+          titulo="¿Eliminar esta combinación?"
+          textoConfirmar="Sí, eliminar"
+          procesando={eliminandoIndividual}
+          onConfirmar={confirmarEliminarIndividual}
+          onCancelar={() => setCombinacionEliminar(null)}
         >
-          <section
-            className="modal-dialog"
-            role="dialog"
-            aria-modal="true"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="modal-icon" aria-hidden="true">
-              !
-            </div>
-
-            <h2 className="modal-title">¿Eliminar esta combinación?</h2>
-
-            <p className="modal-description">
-              Vas a eliminar{" "}
-              <strong>
-                {codigosCombinaciones[combinacionEliminar.id] ||
-                  "esta combinación"}
-              </strong>
-              .
+          <p className="modal-description">
+            Vas a eliminar{" "}
+            <strong>
+              {codigosCombinaciones[combinacionEliminar.id] ||
+                "esta combinación"}
+            </strong>
+            .
+          </p>
+          <div className="modal-info">
+            <p>Se eliminará únicamente esta combinación.</p>
+            <p className="modal-info__keep">
+              Las demás combinaciones, los sorteos y los ciclos se conservarán.
             </p>
-
-            <div className="modal-info">
-              <p>Se eliminará únicamente esta combinación.</p>
-              <p className="modal-info__keep">
-                Las demás combinaciones, los sorteos y los ciclos se
-                conservarán.
-              </p>
-              <p className="modal-info__warn">
-                También se quitará su asociación de los ciclos. Esta acción no
-                se puede deshacer.
-              </p>
-            </div>
-
-            <div className="modal-actions">
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={() => setCombinacionEliminar(null)}
-                disabled={eliminandoIndividual}
-              >
-                Cancelar
-              </button>
-
-              <button
-                type="button"
-                className="danger-button"
-                onClick={confirmarEliminarIndividual}
-                disabled={eliminandoIndividual}
-              >
-                {eliminandoIndividual ? "Eliminando..." : "Sí, eliminar"}
-              </button>
-            </div>
-          </section>
-        </div>
+            <p className="modal-info__warn">
+              También se quitará su asociación de los ciclos. Esta acción no se
+              puede deshacer.
+            </p>
+          </div>
+        </ModalConfirmar>
       )}
 
-      {/* MODAL PARA ELIMINAR SORTEO */}
       {modalEliminarSorteoAbierto && sorteoActual && (
-        <div
-          role="presentation"
-          className="modal-backdrop"
-          onClick={() => setModalEliminarSorteoAbierto(false)}
+        <ModalConfirmar
+          titulo="¿Eliminar este sorteo?"
+          textoConfirmar="Sí, eliminar sorteo"
+          procesando={eliminandoSorteo}
+          onConfirmar={confirmarEliminarSorteo}
+          onCancelar={() => setModalEliminarSorteoAbierto(false)}
         >
-          <section
-            role="dialog"
-            aria-modal="true"
-            className="modal-dialog"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="modal-icon" aria-hidden="true">
-              !
-            </div>
-
-            <h2 className="modal-title">¿Eliminar este sorteo?</h2>
-
-            <p className="modal-description">
-              Vas a eliminar el resultado oficial del día{" "}
-              <strong>{formatearFecha(sorteoActual.fecha_sorteo)}</strong>.
-            </p>
-
-            <div className="modal-info">
-              <p>Esta acción eliminará únicamente el sorteo seleccionado.</p>
-              <p className="modal-info__keep">Tus combinaciones se conservarán.</p>
-              <p className="modal-info__warn">
-                Esta acción no se puede deshacer.
-              </p>
-            </div>
-
-            <div className="modal-actions">
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={() => setModalEliminarSorteoAbierto(false)}
-                disabled={eliminandoSorteo}
-              >
-                Cancelar
-              </button>
-
-              <button
-                type="button"
-                className="danger-button"
-                onClick={confirmarEliminarSorteo}
-                disabled={eliminandoSorteo}
-              >
-                {eliminandoSorteo ? "Eliminando..." : "Sí, eliminar sorteo"}
-              </button>
-            </div>
-          </section>
-        </div>
+          <p className="modal-description">
+            Vas a eliminar el resultado oficial del día{" "}
+            <strong>{formatearFecha(sorteoActual.fecha_sorteo)}</strong>.
+          </p>
+          <div className="modal-info">
+            <p>Esta acción eliminará únicamente el sorteo seleccionado.</p>
+            <p className="modal-info__keep">Tus combinaciones se conservarán.</p>
+            <p className="modal-info__warn">Esta acción no se puede deshacer.</p>
+          </div>
+        </ModalConfirmar>
       )}
 
       <Modal

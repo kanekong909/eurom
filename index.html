@@ -5,6 +5,12 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Mis loterías</title>
+    <script>
+      // Tema elegido o, si no hay ninguno, el del sistema
+      document.documentElement.dataset.tema =
+        localStorage.getItem("tema") ||
+        (matchMedia("(prefers-color-scheme: dark)").matches ? "oscuro" : "claro");
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -3,6 +3,7 @@ import { supabase } from "./supabase";
 import { calcularCodigos } from "./codigos";
 import { coincidencias, evaluar, liquidar } from "./calculoPremios";
 import { ChartColumn, Clover, Star, Upload, Wallet } from "lucide-react";
+import BotonTema from "./components/BotonTema";
 import "./Extras.css";
 
 const JUEGOS = {
@@ -82,6 +83,7 @@ export function Menu({ apartado, onCambiar }) {
           </button>
         ))}
       </nav>
+      <BotonTema />
       {fallo && <p>{fallo}</p>}
       {avisos.length > 0 && (
         <details>
@@ -122,18 +124,21 @@ export function Balance() {
   const [datos, setDatos] = useState({ boletos: [], euro: [], primi: [], combos: [] });
   const [aviso, setAviso] = useState("");
 
-  async function cargar() {
-    try {
-      const [boletos, euro, primi, combos] = await Promise.all([
-        leer("boletos", "fecha_sorteo"), leer("sorteos", "fecha_sorteo"),
-        leer("primitiva_sorteos", "fecha_sorteo"), leerCombos(juego),
-      ]);
-      setDatos({ boletos, euro, primi, combos });
-    } catch (e) {
-      setAviso(e.message);
-    }
-  }
-  useEffect(() => { cargar(); }, [juego]);
+  const [recarga, setRecarga] = useState(0);
+  const cargar = () => setRecarga((r) => r + 1);
+
+  useEffect(() => {
+    let vigente = true;
+    Promise.all([
+      leer("boletos", "fecha_sorteo"), leer("sorteos", "fecha_sorteo"),
+      leer("primitiva_sorteos", "fecha_sorteo"), leerCombos(juego),
+    ])
+      .then(([boletos, euro, primi, combos]) => vigente && setDatos({ boletos, euro, primi, combos }))
+      .catch((e) => vigente && setAviso(e.message));
+    return () => {
+      vigente = false;
+    };
+  }, [juego, recarga]);
 
   async function registrar(e) {
     e.preventDefault();

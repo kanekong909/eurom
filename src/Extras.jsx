@@ -2,13 +2,15 @@ import { useEffect, useState } from "react";
 import { supabase } from "./supabase";
 import { calcularCodigos } from "./codigos";
 import { coincidencias, evaluar, liquidar } from "./calculoPremios";
-import { ChartColumn, Clover, Star, Upload, Wallet } from "lucide-react";
+import { ChartColumn, Clover, Star, Ticket, Upload, Wallet } from "lucide-react";
 import BotonTema from "./components/BotonTema";
+import CopiaSeguridad from "./components/CopiaSeguridad";
 import "./Extras.css";
 
 const JUEGOS = {
   euro: { nombre: "EuroMillones", combos: "combinaciones", sorteos: "sorteos", precio: 2.5, letra: "C" },
   primi: { nombre: "La Primitiva", combos: "primitiva_combinaciones", sorteos: "primitiva_sorteos", precio: 1, letra: "P" },
+  bono: { nombre: "Bonoloto", combos: "bonoloto_combinaciones", sorteos: "bonoloto_sorteos", precio: 0.5, letra: "B" },
 };
 
 const euros = (n) => n.toLocaleString("es-ES", { style: "currency", currency: "EUR", useGrouping: "always" });
@@ -55,19 +57,24 @@ export function Menu({ apartado, onCambiar }) {
     let vigente = true; // descarta respuestas de una comprobación anterior
     async function comprobar() {
       const nuevos = [];
+      const fallidos = [];
       for (const juego of Object.keys(JUEGOS)) {
-        const [sorteo] = await leer(JUEGOS[juego].sorteos, "fecha_sorteo");
-        if (!sorteo) continue;
-        for (const c of await leerCombos(juego)) {
-          const claves = evaluar(juego, c, sorteo).claves;
-          if (claves.length) nuevos.push({ juego, c, sorteo, claves });
+        try {
+          const [sorteo] = await leer(JUEGOS[juego].sorteos, "fecha_sorteo");
+          if (!sorteo) continue;
+          for (const c of await leerCombos(juego)) {
+            const claves = evaluar(juego, c, sorteo).claves;
+            if (claves.length) nuevos.push({ juego, c, sorteo, claves });
+          }
+        } catch {
+          fallidos.push(JUEGOS[juego].nombre);
         }
       }
       if (!vigente) return;
       setAvisos(nuevos);
-      setFallo("");
+      setFallo(fallidos.length ? `No se pudieron comprobar los premios de ${fallidos.join(" y ")}.` : "");
     }
-    comprobar().catch(() => vigente && setFallo("No se pudieron comprobar los premios."));
+    comprobar();
     return () => {
       vigente = false;
     };
@@ -76,14 +83,20 @@ export function Menu({ apartado, onCambiar }) {
   return (
     <div className="extras-menu">
       <nav>
-        {[["euromillones", "EuroMillones", Star], ["primitiva", "Primitiva", Clover], ["analisis", "Análisis", ChartColumn], ["balance", "Balance", Wallet], ["importar", "Importar", Upload]].map(([id, texto, Icono]) => (
-          <button key={id} type="button" aria-current={apartado === id ? "page" : undefined} onClick={() => onCambiar(id)}>
+        {[["euromillones", "EuroMillones", Star], ["primitiva", "Primitiva", Clover], ["bonoloto", "Bonoloto", Ticket], ["analisis", "Análisis", ChartColumn], ["balance", "Balance", Wallet], ["importar", "Importar", Upload]].map(([id, texto, Icono]) => (
+          <button key={id} type="button" className={`nav-${id}`} aria-current={apartado === id ? "page" : undefined} onClick={() => onCambiar(id)}>
             <Icono size={20} aria-hidden="true" />
             {texto}
           </button>
         ))}
       </nav>
-      <BotonTema />
+      <div className="extras-arriba">
+        {/* En móvil "Importar" sube aquí para no apretar la barra */}
+        <button type="button" className="boton-arriba" aria-label="Importar" title="Importar" aria-current={apartado === "importar" ? "page" : undefined} onClick={() => onCambiar("importar")}>
+          <Upload size={20} aria-hidden="true" />
+        </button>
+        <BotonTema />
+      </div>
       {fallo && <p>{fallo}</p>}
       {avisos.length > 0 && (
         <details>
@@ -104,7 +117,7 @@ export function Menu({ apartado, onCambiar }) {
                 <Bolas numeros={c.numeros} estrellas={c.estrellas} marcados={sorteo.numeros_ganadores} estrellasMarcadas={sorteo.estrellas_ganadoras} />
                 <small>Resultado del sorteo</small>
                 <Bolas numeros={sorteo.numeros_ganadores} estrellas={sorteo.estrellas_ganadoras} />
-                {juego === "primi" && (
+                {juego !== "euro" && (
                   <small>Complementario: {sorteo.complementario} · Reintegro: {sorteo.reintegro} (el tuyo: {c.reintegro ?? "sin seleccionar"})</small>
                 )}
               </article>
@@ -121,7 +134,7 @@ export function Balance() {
   const [fecha, setFecha] = useState("");
   const [combo, setCombo] = useState("");
   const [coste, setCoste] = useState(JUEGOS.primi.precio);
-  const [datos, setDatos] = useState({ boletos: [], euro: [], primi: [], combos: [] });
+  const [datos, setDatos] = useState({ boletos: [], euro: [], primi: [], bono: [], combos: [] });
   const [aviso, setAviso] = useState("");
 
   const [recarga, setRecarga] = useState(0);
@@ -131,9 +144,16 @@ export function Balance() {
     let vigente = true;
     Promise.all([
       leer("boletos", "fecha_sorteo"), leer("sorteos", "fecha_sorteo"),
-      leer("primitiva_sorteos", "fecha_sorteo"), leerCombos(juego),
+      leer("primitiva_sorteos", "fecha_sorteo"),
+      // si fallan, la lista queda vacía: nunca las de otra lotería
+      leerCombos(juego).catch(() => {
+        if (vigente) setAviso(`No se pudieron cargar las combinaciones de ${JUEGOS[juego].nombre}.`);
+        return [];
+      }),
+      // sin las tablas de Bonoloto, el resto del balance sigue funcionando
+      leer("bonoloto_sorteos", "fecha_sorteo").catch(() => []),
     ])
-      .then(([boletos, euro, primi, combos]) => vigente && setDatos({ boletos, euro, primi, combos }))
+      .then(([boletos, euro, primi, combos, bono]) => vigente && setDatos({ boletos, euro, primi, bono, combos }))
       .catch((e) => vigente && setAviso(e.message));
     return () => {
       vigente = false;
@@ -187,14 +207,14 @@ export function Balance() {
       <form className="panel" onSubmit={registrar}>
         <h2>Registrar jugada</h2>
         <label>Lotería</label>
-        <select value={juego} onChange={(e) => { setJuego(e.target.value); setCombo(""); setCoste(JUEGOS[e.target.value].precio); }}>
+        <select value={juego} onChange={(e) => { setJuego(e.target.value); setCombo(""); setCoste(JUEGOS[e.target.value].precio); setAviso(""); }}>
           {Object.entries(JUEGOS).map(([k, j]) => <option key={k} value={k}>{j.nombre}</option>)}
         </select>
         <label>Fecha del sorteo</label>
         <input type="date" required value={fecha} onChange={(e) => setFecha(e.target.value)} />
         <label>Combinación</label>
         <select value={combo} onChange={(e) => setCombo(e.target.value)}>
-          <option value="">Elegir</option>
+          <option value="">{datos.combos.length ? "Elegir" : "No hay combinaciones guardadas"}</option>
           {datos.combos.map((c) => <option key={c.id} value={c.id}>{c.codigo}: {c.numeros.join(" ")}</option>)}
         </select>
         <label>Coste (€)</label>
@@ -295,6 +315,7 @@ export function Importar({ onImportado }) {
         <button type="button" onClick={importar}>Importar</button>
         <p aria-live="polite">{aviso}</p>
       </section>
+      <CopiaSeguridad />
     </main>
   );
 }

@@ -3,7 +3,7 @@ import { supabase } from "./supabase";
 import { calcularCodigos } from "./codigos";
 import { Pencil, Trash2 } from "lucide-react";
 import { Premio, ImportesPremios } from "./Premios";
-import { CATEGORIAS_PRIMITIVA, evaluar } from "./calculoPremios";
+import { CATEGORIAS_BONOLOTO, CATEGORIAS_PRIMITIVA, evaluar } from "./calculoPremios";
 import Modal from "./Modal";
 import ModalConfirmar from "./components/ModalConfirmar";
 import SelectorBolas from "./components/SelectorBolas";
@@ -59,9 +59,39 @@ function formatearFecha(fecha) {
   return new Date(`${fecha}T12:00:00`).toLocaleDateString("es-ES");
 }
 
-function calcularAciertos(combinacion, sorteo) {
+/* La misma pantalla sirve para La Primitiva y para la Bonoloto, que se
+   juegan igual; cambian las tablas y las funciones de la base de datos. */
+const PANTALLAS = {
+  primi: {
+    titulo: "La Primitiva",
+    letra: "P",
+    clase: "dashboard primitiva",
+    combos: "primitiva_combinaciones",
+    sorteos: "primitiva_sorteos",
+    categorias: CATEGORIAS_PRIMITIVA,
+    ciclos: "primitiva_ciclos",
+    turnos: "primitiva_ciclo_combinaciones",
+    crearCiclo: "crear_ciclo_primitiva",
+    marcarJugada: "marcar_combinacion_primitiva_jugada",
+    borrarConFunciones: true,
+  },
+  bono: {
+    titulo: "Bonoloto",
+    letra: "B",
+    clase: "dashboard bonoloto",
+    combos: "bonoloto_combinaciones",
+    sorteos: "bonoloto_sorteos",
+    categorias: CATEGORIAS_BONOLOTO,
+    ciclos: "bonoloto_ciclos",
+    turnos: "bonoloto_ciclo_combinaciones",
+    crearCiclo: "crear_ciclo_bonoloto",
+    marcarJugada: "marcar_combinacion_bonoloto_jugada",
+  },
+};
+
+function calcularAciertos(juego, combinacion, sorteo) {
   const { numeros, tieneComplementario, tieneReintegro, claves } = evaluar(
-    "primi",
+    juego,
     combinacion,
     sorteo,
   );
@@ -80,7 +110,8 @@ function calcularAciertos(combinacion, sorteo) {
    COMPONENTE PRINCIPAL
 ========================================= */
 
-function Primitiva({ onBack }) {
+function Primitiva({ onBack, juego = "primi" }) {
+  const config = PANTALLAS[juego];
   const [user, setUser] = useState(null);
   const [cargando, setCargando] = useState(true);
 
@@ -157,6 +188,8 @@ function Primitiva({ onBack }) {
     }
 
     iniciar();
+    // Solo al montar: cada juego usa su propia instancia (ver "key" en App)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // El menú vuelve a comprobar los premios cuando cambian los datos.
@@ -177,7 +210,7 @@ function Primitiva({ onBack }) {
 
   async function cargarCombinaciones() {
     const { data, error } = await supabase
-      .from("primitiva_combinaciones")
+      .from(config.combos)
       .select("*")
       .order("created_at", { ascending: false });
 
@@ -190,10 +223,8 @@ function Primitiva({ onBack }) {
   }
 
   async function cargarSorteos() {
-    console.log("Cargando sorteos de La Primitiva...");
-
     const { data, error } = await supabase
-      .from("primitiva_sorteos")
+      .from(config.sorteos)
       .select("*")
       .order("fecha_sorteo", { ascending: false });
 
@@ -223,7 +254,7 @@ function Primitiva({ onBack }) {
 
     try {
       const { data: ciclo, error: errorCiclo } = await supabase
-        .from("primitiva_ciclos")
+        .from(config.ciclos)
         .select("*")
         .order("numero_ciclo", { ascending: false })
         .limit(1)
@@ -238,7 +269,7 @@ function Primitiva({ onBack }) {
       }
 
       const { data: relaciones, error: errorRelaciones } = await supabase
-        .from("primitiva_ciclo_combinaciones")
+        .from(config.turnos)
         .select("*")
         .eq("ciclo_id", ciclo.id)
         .order("posicion", { ascending: true });
@@ -263,7 +294,7 @@ function Primitiva({ onBack }) {
     setMensaje("");
 
     try {
-      const { error } = await supabase.rpc("crear_ciclo_primitiva");
+      const { error } = await supabase.rpc(config.crearCiclo);
 
       if (error) throw error;
 
@@ -285,12 +316,9 @@ function Primitiva({ onBack }) {
     setMensaje("");
 
     try {
-      const { error } = await supabase.rpc(
-        "marcar_combinacion_primitiva_jugada",
-        {
-          p_ciclo_combinacion_id: id,
-        },
-      );
+      const { error } = await supabase.rpc(config.marcarJugada, {
+        p_ciclo_combinacion_id: id,
+      });
 
       if (error) throw error;
 
@@ -333,7 +361,7 @@ function Primitiva({ onBack }) {
     setGuardando(true);
 
     try {
-      const { error } = await supabase.from("primitiva_combinaciones").insert({
+      const { error } = await supabase.from(config.combos).insert({
         user_id: user.id,
         numeros,
         reintegro: reintegro === "" ? null : Number(reintegro),
@@ -399,7 +427,7 @@ function Primitiva({ onBack }) {
 
     try {
       const { error } = await supabase
-        .from("primitiva_combinaciones")
+        .from(config.combos)
         .update({
           numeros: numerosEdicion,
           reintegro: reintegroEdicion === "" ? null : Number(reintegroEdicion),
@@ -429,12 +457,14 @@ function Primitiva({ onBack }) {
     setMensaje("");
 
     try {
-      const { error } = await supabase.rpc(
-        "eliminar_mi_combinacion_primitiva",
-        {
-          p_combinacion_id: eliminarCombinacion.id,
-        },
-      );
+      const { error } = config.borrarConFunciones
+        ? await supabase.rpc("eliminar_mi_combinacion_primitiva", {
+            p_combinacion_id: eliminarCombinacion.id,
+          })
+        : await supabase
+            .from(config.combos)
+            .delete()
+            .eq("id", eliminarCombinacion.id);
 
       if (error) throw error;
 
@@ -456,9 +486,16 @@ function Primitiva({ onBack }) {
     setMensaje("");
 
     try {
-      const { error } = await supabase.rpc(
-        "eliminar_mis_combinaciones_primitiva",
-      );
+      let resultado;
+      if (config.borrarConFunciones) {
+        resultado = await supabase.rpc("eliminar_mis_combinaciones_primitiva");
+      } else {
+        resultado = await supabase.from(config.combos).delete().eq("user_id", user.id);
+        if (!resultado.error) {
+          resultado = await supabase.from(config.ciclos).delete().eq("user_id", user.id);
+        }
+      }
+      const { error } = resultado;
 
       if (error) throw error;
 
@@ -521,12 +558,12 @@ function Primitiva({ onBack }) {
 
       if (sorteoEditando) {
         resultado = await supabase
-          .from("primitiva_sorteos")
+          .from(config.sorteos)
           .update(datos)
           .eq("id", sorteoEditando)
           .eq("user_id", user.id);
       } else {
-        resultado = await supabase.from("primitiva_sorteos").insert({
+        resultado = await supabase.from(config.sorteos).insert({
           ...datos,
           user_id: user.id,
         });
@@ -571,9 +608,14 @@ function Primitiva({ onBack }) {
     setMensaje("");
 
     try {
-      const { error } = await supabase.rpc("eliminar_mi_sorteo_primitiva", {
-        p_sorteo_id: sorteoEliminar.id,
-      });
+      const { error } = config.borrarConFunciones
+        ? await supabase.rpc("eliminar_mi_sorteo_primitiva", {
+            p_sorteo_id: sorteoEliminar.id,
+          })
+        : await supabase
+            .from(config.sorteos)
+            .delete()
+            .eq("id", sorteoEliminar.id);
 
       if (error) throw error;
 
@@ -594,8 +636,8 @@ function Primitiva({ onBack }) {
   const sorteoActual = sorteos.find((s) => s.id === sorteoSeleccionado);
 
   const codigos = useMemo(
-    () => calcularCodigos(combinaciones, "P"),
-    [combinaciones],
+    () => calcularCodigos(combinaciones, config.letra),
+    [combinaciones, config.letra],
   );
 
   const comparaciones = useMemo(() => {
@@ -604,7 +646,7 @@ function Primitiva({ onBack }) {
     return combinaciones
       .map((item) => ({
         ...item,
-        aciertos: calcularAciertos(item, sorteoActual),
+        aciertos: calcularAciertos(juego, item, sorteoActual),
       }))
       .sort(
         (a, b) =>
@@ -612,7 +654,7 @@ function Primitiva({ onBack }) {
           Number(b.aciertos.tieneComplementario) -
             Number(a.aciertos.tieneComplementario),
       );
-  }, [combinaciones, sorteoActual]);
+  }, [juego, combinaciones, sorteoActual]);
 
   const ranking = useMemo(() => {
     return combinaciones
@@ -622,7 +664,7 @@ function Primitiva({ onBack }) {
         let premios = 0;
 
         sorteos.forEach((sorteo) => {
-          const resultado = calcularAciertos(item, sorteo);
+          const resultado = calcularAciertos(juego, item, sorteo);
           totalAciertos += resultado.total;
           mejorResultado = Math.max(mejorResultado, resultado.total);
 
@@ -640,14 +682,14 @@ function Primitiva({ onBack }) {
       .sort(
         (a, b) => b.totalAciertos - a.totalAciertos || b.premios - a.premios,
       );
-  }, [combinaciones, sorteos]);
+  }, [juego, combinaciones, sorteos]);
 
   /* =========================================
      CARGA
   ========================================= */
 
   if (cargando) {
-    return <main className="loading">Cargando La Primitiva...</main>;
+    return <main className="loading">Cargando {config.titulo}...</main>;
   }
 
   if (!user) {
@@ -657,7 +699,8 @@ function Primitiva({ onBack }) {
   if (modal === "analisis") {
     return (
       <Analisis
-        juegoInicial="primi"
+        juegoInicial={juego}
+        soloJuego={juego === "bono" ? juego : undefined}
         onBack={() => setModal("")}
         onGuardado={() => Promise.all([cargarCombinaciones(), cargarCiclo()])}
       />
@@ -669,7 +712,7 @@ function Primitiva({ onBack }) {
   ========================================= */
 
   return (
-    <main className="dashboard primitiva">
+    <main className={config.clase}>
       {(error || mensaje) && (
         <div
           className="toast"
@@ -694,7 +737,7 @@ function Primitiva({ onBack }) {
 
       <header className="topbar">
         <div>
-          <h1>La Primitiva</h1>
+          <h1>{config.titulo}</h1>
           <p>Control de combinaciones y resultados</p>
         </div>
 
@@ -1068,9 +1111,9 @@ function Primitiva({ onBack }) {
 
                   <ImportesPremios
                     key={sorteoActual.id}
-                    tabla="primitiva_sorteos"
+                    tabla={config.sorteos}
                     sorteo={sorteoActual}
-                    categorias={CATEGORIAS_PRIMITIVA}
+                    categorias={config.categorias}
                     onGuardado={cargarSorteos}
                   />
 
@@ -1130,7 +1173,7 @@ function Primitiva({ onBack }) {
                           <div className="comparison-bottom">
                             <strong>{item.aciertos.categoria}</strong>
                             <Premio
-                              tabla="primitiva_sorteos"
+                              tabla={config.sorteos}
                               sorteo={sorteoActual}
                               claves={item.aciertos.claves}
                             />
@@ -1213,8 +1256,9 @@ function Primitiva({ onBack }) {
           onCancelar={() => setEliminarCombinacion(null)}
         >
           <p className="modal-description">
-            Se eliminará {codigos[eliminarCombinacion.id]} y su asociación con
-            los ciclos.
+            Se eliminará {codigos[eliminarCombinacion.id]}
+{" "}
+            y su asociación con los ciclos.
           </p>
         </ModalConfirmar>
       )}
@@ -1228,8 +1272,9 @@ function Primitiva({ onBack }) {
           onCancelar={() => setEliminarTodasAbierto(false)}
         >
           <p className="modal-description">
-            Se eliminarán las combinaciones de La Primitiva y sus ciclos. Los
-            sorteos oficiales se conservarán.
+            Se eliminarán las combinaciones de {config.titulo}
+{" "}
+            y sus ciclos. Los sorteos oficiales se conservarán.
           </p>
         </ModalConfirmar>
       )}

@@ -635,8 +635,9 @@ function App() {
   const menu = <Menu apartado={apartado} onCambiar={setApartado} />;
   const volver = () => setApartado("euromillones");
   const pantallas = {
-    analisis: <Analisis onBack={volver} onGuardado={cargarDatos} />,
-    primitiva: <Primitiva onBack={volver} />,
+    analisis: <Analisis key="analisis" onBack={volver} onGuardado={cargarDatos} />,
+    bonoloto: <Primitiva key="bonoloto" juego="bono" onBack={volver} />,
+    primitiva: <Primitiva key="primitiva" onBack={volver} />,
     balance: <Balance />,
     importar: <Importar onImportado={cargarDatos} />,
   };

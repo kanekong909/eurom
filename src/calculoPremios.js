@@ -1,5 +1,5 @@
 // Único sitio donde se decide qué premio tiene una jugada y cuánto se cobra.
-// "juego" es "euro" o "primi".
+// "juego" es "euro", "primi" o "bono".
 
 export const CATEGORIAS_EURO = Array.from(
   { length: 13 },
@@ -16,6 +16,15 @@ export const CATEGORIAS_PRIMITIVA = [
   "Reintegro",
 ];
 
+export const CATEGORIAS_BONOLOTO = [
+  "1ª categoría",
+  "2ª categoría",
+  "3ª categoría",
+  "4ª categoría",
+  "5ª categoría",
+  "Reintegro",
+];
+
 // Aciertos (números + estrellas) de cada categoría de EuroMillones, en orden
 const TABLA_EURO = ["5+2", "5+1", "5+0", "4+2", "4+1", "3+2", "4+0", "2+2", "3+1", "3+0", "1+2", "2+1", "2+0"];
 
@@ -23,6 +32,7 @@ const TABLA_EURO = ["5+2", "5+1", "5+0", "4+2", "4+1", "3+2", "4+0", "2+2", "3+1
 const FIJOS = {
   euro: {},
   primi: { "5ª categoría": 8, Reintegro: 1 },
+  bono: { "5ª categoría": 4, Reintegro: 0.5 },
 };
 
 const EXENTO = 40000; // por apuesta premiada
@@ -69,9 +79,13 @@ function evaluarPrimitiva(jugada, sorteo) {
 
 // Aciertos de una jugada en un sorteo y categorías premiadas ("claves")
 export function evaluar(juego, jugada, sorteo) {
-  return juego === "euro"
-    ? evaluarEuro(jugada, sorteo)
-    : evaluarPrimitiva(jugada, sorteo);
+  if (juego === "euro") return evaluarEuro(jugada, sorteo);
+  const resultado = evaluarPrimitiva(jugada, sorteo);
+  // La Bonoloto no tiene categoría especial: 6 aciertos es la 1ª
+  if (juego === "bono") {
+    resultado.claves = resultado.claves.map((c) => (c === "Categoría especial" ? "1ª categoría" : c));
+  }
+  return resultado;
 }
 
 export function importesDe(juego, sorteo) {

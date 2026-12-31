@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "./supabase";
 import { calcularCodigos } from "./codigos";
 import { evaluar, liquidar } from "./calculoPremios";
+import CargarBonoloto from "./components/CargarBonoloto";
 import {
   ESTRATEGIAS,
   JUEGOS,
@@ -81,12 +82,80 @@ function Barras({ filas }) {
   );
 }
 
+/* Detalle de un número, en una ventana pegada a la bola que se ha tocado */
+function Detalle({ dato, tipo, lugar, onCerrar }) {
+  const caja = useRef(null);
+
+  useEffect(() => {
+    const boton = caja.current.querySelector("button");
+    boton.focus({ preventScroll: true });
+    const fuera = (e) => {
+      // Tocar otra bola no cierra: esa bola abre su propio detalle
+      if (!caja.current.contains(e.target) && !e.target.closest("[data-bola]")) onCerrar();
+    };
+    const tecla = (e) => e.key === "Escape" && onCerrar(true);
+    // Solo si cambia el ancho: en móvil la altura cambia al desplazarse
+    const anchoInicial = window.innerWidth;
+    const cambioTamano = () => window.innerWidth !== anchoInicial && onCerrar();
+    document.addEventListener("pointerdown", fuera);
+    document.addEventListener("keydown", tecla);
+    window.addEventListener("resize", cambioTamano);
+    return () => {
+      document.removeEventListener("pointerdown", fuera);
+      document.removeEventListener("keydown", tecla);
+      window.removeEventListener("resize", cambioTamano);
+    };
+  }, [onCerrar]);
+
+  return (
+    <div
+      ref={caja}
+      className={`ana-pop ${lugar.arriba ? "ana-pop--arriba" : ""}`}
+      role="dialog"
+      aria-label={`${tipo.uno} ${dato.numero}`}
+      style={{ top: lugar.top, left: lugar.left, width: lugar.ancho, transformOrigin: `${lugar.pico}px ${lugar.arriba ? "100%" : "0"}` }}
+    >
+      <div className="ana-pop__cabecera">
+        <span className="ana-bola">{dato.numero}</span>
+        <strong>{tipo.uno} {dato.numero}</strong>
+        <button type="button" className="ana-pop__cerrar" aria-label="Cerrar" onClick={() => onCerrar(true)}>×</button>
+      </div>
+      <dl>
+        <div><dt>Ha salido</dt><dd>{dato.veces} {dato.veces === 1 ? "vez" : "veces"}</dd></div>
+        <div><dt>Lo esperado</dt><dd>{decimal(dato.esperadas)}</dd></div>
+        <div><dt>Última vez</dt><dd>{fecha(dato.ultima)}</dd></div>
+        <div><dt>Sorteos desde entonces</dt><dd>{dato.atraso}</dd></div>
+      </dl>
+    </div>
+  );
+}
+
 function Frecuencias({ sorteos, tipo }) {
   const [orden, setOrden] = useState("numero");
-  const [elegido, setElegido] = useState(null);
+  const [abierto, setAbierto] = useState(null);
+  const zona = useRef(null);
+  const origen = useRef(null);
   const datos = frecuencias(sorteos, tipo);
   const maximo = Math.max(1, ...datos.map((d) => d.veces));
-  const detalle = datos.find((d) => d.numero === elegido);
+  const detalle = datos.find((d) => d.numero === abierto?.numero);
+
+  function abrir(numero, e) {
+    origen.current = e.currentTarget;
+    const bola = e.currentTarget.getBoundingClientRect();
+    const base = zona.current.getBoundingClientRect();
+    const ancho = Math.min(260, base.width);
+    const centro = bola.left + bola.width / 2 - base.left;
+    const left = Math.max(0, Math.min(centro - ancho / 2, base.width - ancho));
+    // Si abajo no cabe, se abre hacia arriba
+    const arriba = window.innerHeight - bola.bottom < 240 && bola.top > 240;
+    const top = (arriba ? bola.top - 8 : bola.bottom + 8) - base.top;
+    setAbierto({ numero, top, left, ancho, arriba, pico: centro - left });
+  }
+
+  const cerrar = useCallback((volver) => {
+    setAbierto(null);
+    if (volver === true) origen.current?.focus();
+  }, []);
   const rankings = [
     ["Más frecuentes", "mas", (d) => `${d.veces} veces`],
     ["Menos frecuentes", "menos", (d) => `${d.veces} veces`],
@@ -94,7 +163,7 @@ function Frecuencias({ sorteos, tipo }) {
   ];
 
   return (
-    <>
+    <div className="ana-frecuencias" ref={zona}>
       <section className="ana-rankings">
         {rankings.map(([titulo, clave, texto]) => (
           <article key={clave}>
@@ -102,7 +171,7 @@ function Frecuencias({ sorteos, tipo }) {
             <ul>
               {[...datos].sort(ORDENES[clave]).slice(0, 5).map((d) => (
                 <li key={d.numero}>
-                  <button type="button" className="ana-bola" onClick={() => setElegido(d.numero)}>
+                  <button type="button" className="ana-bola" data-bola onClick={(e) => abrir(d.numero, e)}>
                     {d.numero}
                   </button>
                   <small>{texto(d)}</small>
@@ -113,15 +182,11 @@ function Frecuencias({ sorteos, tipo }) {
         ))}
       </section>
 
-      <p className="ana-detalle" aria-live="polite">
-        {detalle
-          ? `${tipo.uno} ${detalle.numero}: ${detalle.veces} veces, lo esperado eran ${decimal(detalle.esperadas)}. Última aparición: ${fecha(detalle.ultima)}. Sorteos desde entonces: ${detalle.atraso}.`
-          : "Toca una bola para ver su detalle."}
-      </p>
+      <p className="ana-nota">Toca una bola para ver su detalle.</p>
 
       <label className="ana-orden">
         Ordenar por
-        <select value={orden} onChange={(e) => setOrden(e.target.value)}>
+        <select value={orden} onChange={(e) => { setOrden(e.target.value); setAbierto(null); }}>
           <option value="numero">Número</option>
           <option value="mas">Más frecuentes</option>
           <option value="menos">Menos frecuentes</option>
@@ -135,9 +200,10 @@ function Frecuencias({ sorteos, tipo }) {
             key={d.numero}
             type="button"
             className="ana-celda"
-            aria-pressed={elegido === d.numero}
+            aria-pressed={abierto?.numero === d.numero}
             aria-label={`${tipo.uno} ${d.numero}, ${d.veces} veces`}
-            onClick={() => setElegido(d.numero)}
+            data-bola
+            onClick={(e) => abrir(d.numero, e)}
           >
             <span className="ana-columna">
               <span style={{ height: `${(d.veces / maximo) * 100}%` }} />
@@ -155,7 +221,9 @@ function Frecuencias({ sorteos, tipo }) {
         Lo esperado por azar son {decimal(datos[0].esperadas)} veces para cada uno. Debajo de cada
         bola ves cuánto se desvía.
       </p>
-    </>
+
+      {detalle && <Detalle key={detalle.numero} dato={detalle} tipo={tipo} lugar={abierto} onCerrar={cerrar} />}
+    </div>
   );
 }
 
@@ -490,8 +558,24 @@ function Revisar({ juego, sorteos, combinaciones, onAplicar }) {
   );
 }
 
-function Analisis({ juegoInicial = "euro", onBack, onGuardado }) {
-  const [juego, setJuego] = useState(juegoInicial);
+// Supabase devuelve como mucho 1000 filas por consulta
+async function leerTodo(tabla) {
+  const filas = [];
+  for (let desde = 0; ; desde += 1000) {
+    const { data, error } = await supabase
+      .from(tabla)
+      .select("*")
+      .order("fecha_sorteo", { ascending: false })
+      .range(desde, desde + 999);
+    if (error) return { error };
+    filas.push(...data);
+    if (data.length < 1000) return { data: filas };
+  }
+}
+
+// Con "soloJuego" es la sección propia de esa lotería, sin selector
+function Analisis({ juegoInicial = "euro", soloJuego, onBack, onGuardado }) {
+  const [juego, setJuego] = useState(soloJuego ?? juegoInicial);
   const [vista, setVista] = useState("numeros");
   const [tipoElegido, setTipo] = useState("numeros");
   const [periodo, setPeriodo] = useState("todos");
@@ -507,8 +591,8 @@ function Analisis({ juegoInicial = "euro", onBack, onGuardado }) {
     let vigente = true;
     const { sorteos, combos } = JUEGOS[juego];
     Promise.all([
-      supabase.from(sorteos).select("*").order("fecha_sorteo", { ascending: false }),
-      supabase.from(combos).select("*").order("created_at", { ascending: false }),
+      leerTodo(sorteos),
+      combos ? supabase.from(combos).select("*").order("created_at", { ascending: false }) : { data: [] },
     ]).then(([s, c]) => {
       if (!vigente) return;
       setError(s.error?.message ?? c.error?.message ?? "");
@@ -532,6 +616,8 @@ function Analisis({ juegoInicial = "euro", onBack, onGuardado }) {
   }, [datos.sorteos, periodo, desde, hasta]);
 
   const tipo = config.tipos[tipoElegido] ?? config.tipos.numeros;
+
+  const vistas = config.cargaResultados ? [...VISTAS, ["cargar", "Añadir resultados"]] : VISTAS;
 
   // Devuelve el mensaje de error, o nada si se guardó
   async function guardar(propuestas) {
@@ -560,7 +646,7 @@ function Analisis({ juegoInicial = "euro", onBack, onGuardado }) {
     <main className={`dashboard ana ana--${juego} ana--${tipoElegido}`}>
       <header className="topbar">
         <div>
-          <h1>Análisis</h1>
+          <h1>{soloJuego ? config.nombre : "Análisis"}</h1>
           <p>
             {sorteos.length} de {datos.sorteos.length} sorteos
             {sorteos.length > 0 && `, del ${fecha(sorteos.at(-1).fecha_sorteo)} al ${fecha(sorteos[0].fecha_sorteo)}`}
@@ -569,12 +655,14 @@ function Analisis({ juegoInicial = "euro", onBack, onGuardado }) {
         <button type="button" className="secondary-button" onClick={onBack}>← Volver</button>
       </header>
 
-      <Selector
-        etiqueta="Lotería"
-        opciones={Object.entries(JUEGOS).map(([k, j]) => [k, j.nombre])}
-        valor={juego}
-        onChange={(j) => { setJuego(j); setTipo("numeros"); setPeriodo("todos"); }}
-      />
+      {!soloJuego && (
+        <Selector
+          etiqueta="Lotería"
+          opciones={Object.entries(JUEGOS).map(([k, j]) => [k, j.nombre])}
+          valor={juego}
+          onChange={(j) => { setJuego(j); setVista("numeros"); setTipo("numeros"); setPeriodo("todos"); }}
+        />
+      )}
 
       <section className="ana-filtros" aria-label="Filtros">
         <label>
@@ -600,9 +688,9 @@ function Analisis({ juegoInicial = "euro", onBack, onGuardado }) {
         )}
       </section>
 
-      <Selector etiqueta="Vista" opciones={VISTAS} valor={vista} onChange={setVista} />
+      <Selector etiqueta="Vista" opciones={vistas} valor={vista} onChange={setVista} />
 
-      {vista === "numeros" && (
+      {vista === "numeros" && datos.sorteos.length > 0 && (
         <Selector
           etiqueta="Qué contar"
           opciones={Object.entries(config.tipos).map(([k, t]) => [k, t.nombre])}
@@ -615,6 +703,8 @@ function Analisis({ juegoInicial = "euro", onBack, onGuardado }) {
 
       {cargando ? (
         <p className="empty">Cargando...</p>
+      ) : config.cargaResultados && (vista === "cargar" || datos.sorteos.length === 0) ? (
+        <CargarBonoloto onGuardado={() => setRecarga((r) => r + 1)} />
       ) : vista === "revisar" ? (
         <Revisar key={juego} juego={juego} sorteos={sorteos} combinaciones={datos.combinaciones} onAplicar={aplicar} />
       ) : sorteos.length === 0 ? (

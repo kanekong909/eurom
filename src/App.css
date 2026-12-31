@@ -733,7 +733,8 @@ button:disabled {
 }
 
 /* CICLOS LA PRIMITIVA */
-.primitiva .cycle-summary {
+.primitiva .cycle-summary,
+.bonoloto .cycle-summary {
   padding: 16px;
   margin: 16px 0;
   background: var(--hueco);
@@ -741,14 +742,17 @@ button:disabled {
   border-radius: 12px;
 }
 
-.primitiva .cycle-summary h3 { margin-top: 0; }
+.primitiva .cycle-summary h3,
+.bonoloto .cycle-summary h3 { margin-top: 0; }
 
-.primitiva .cycle-list {
+.primitiva .cycle-list,
+.bonoloto .cycle-list {
   display: grid;
   gap: 12px;
 }
 
-.primitiva .cycle-item {
+.primitiva .cycle-item,
+.bonoloto .cycle-item {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -758,7 +762,8 @@ button:disabled {
   border-radius: 12px;
 }
 
-.primitiva .cycle-item__info {
+.primitiva .cycle-item__info,
+.bonoloto .cycle-item__info {
   display: grid;
   gap: 8px;
 }
@@ -775,7 +780,8 @@ button:disabled {
 .cycle-done { color: var(--verde); }
 
 @media (max-width: 600px) {
-  .primitiva .cycle-item {
+  .primitiva .cycle-item,
+.bonoloto .cycle-item {
     align-items: flex-start;
     flex-direction: column;
   }

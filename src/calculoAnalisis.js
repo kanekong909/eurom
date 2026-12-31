@@ -25,6 +25,16 @@ export const JUEGOS = {
   },
 };
 
+// La Bonoloto se sortea igual que la Primitiva
+JUEGOS.bono = {
+  nombre: "Bonoloto",
+  letra: "B",
+  combos: "bonoloto_combinaciones",
+  cargaResultados: true, // permite pegar muchos resultados de una vez
+  sorteos: "bonoloto_sorteos",
+  tipos: JUEGOS.primi.tipos,
+};
+
 const numerosDe = (sorteo, tipo) => (tipo.leer(sorteo) ?? []).map(Number);
 
 // Cuántas veces ha salido cada número y cuántas "tocaban" por azar

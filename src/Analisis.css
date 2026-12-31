@@ -82,14 +82,6 @@
     font-weight: 800;
 }
 
-.ana-detalle {
-    margin: 0;
-    padding: .8rem 1rem;
-    background: var(--hoja);
-    border-radius: 12px;
-    color: var(--texto);
-}
-
 .ana-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
@@ -286,4 +278,78 @@
 /* Las bolas doradas llevan siempre el número oscuro */
 .ana--estrellas .ana-bola {
     color: #2b1d00;
+}
+
+/* Detalle de un número, junto a la bola tocada */
+.ana-frecuencias {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+}
+
+.ana-pop {
+    position: absolute;
+    z-index: 20;
+    padding: .9rem;
+    background: var(--hoja);
+    color: var(--texto);
+    border: 2px solid var(--marca);
+    border-radius: 14px;
+    box-shadow: 0 12px 32px rgb(0 0 0 / .35);
+    animation: ana-abrir .18s ease-out;
+}
+
+.ana-pop--arriba {
+    translate: 0 -100%;
+}
+
+@keyframes ana-abrir {
+    from {
+        opacity: 0;
+        transform: scale(.6);
+    }
+}
+
+.ana-pop__cabecera {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+}
+
+.ana .ana-pop__cerrar {
+    margin-left: auto;
+    width: 36px;
+    min-height: 36px;
+    padding: 0;
+    background: transparent;
+    color: var(--suave);
+    font-size: 1.4rem;
+}
+
+.ana-pop dl {
+    display: grid;
+    gap: .35rem;
+    margin: .7rem 0 0;
+}
+
+.ana-pop dl div {
+    display: flex;
+    justify-content: space-between;
+    gap: .8rem;
+}
+
+.ana-pop dt {
+    color: var(--suave);
+}
+
+.ana-pop dd {
+    margin: 0;
+    font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ana-pop {
+        animation: none;
+    }
 }

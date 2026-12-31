@@ -13,7 +13,8 @@ const conMiles = (v) =>
 
 const euros = (n) =>
   n.toLocaleString("es-ES", { style: "currency", currency: "EUR", useGrouping: "always" });
-const juegoDe = (tabla) => (tabla === "primitiva_sorteos" ? "primi" : "euro");
+const juegoDe = (tabla) =>
+  ({ primitiva_sorteos: "primi", bonoloto_sorteos: "bono" })[tabla] ?? "euro";
 
 export function Premio({ tabla, sorteo, claves }) {
   if (!claves.length) return null;
